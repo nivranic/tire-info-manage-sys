@@ -1,23 +1,23 @@
 # 胎迹 Agent 接手入口
 
-更新于2026-11-28。用户要求从长期、全局视角更新交接文档并给出交接提示词，本轮完成后暂停推进，后续实施等待用户明确接续。
+更新于2026-11-28晚，材料恢复与默认全清单通过后。用户要求从长期、全局视角更新交接文档并给出交接提示词，本轮完成后暂停推进，后续实施等待用户明确接续。
 
 先读[全局交接卡](AGENT-HANDOFF-2026-11-28-GLOBAL.md)，其中汇总用户裁定、V1记分牌、风险债务、待用户裁决的事项和接手提示词。需求以[原始规格](requirements/2026-09-26-tire-intelligence-original.md)为准。2026-11-15及以前的细节见[上一张汇总卡](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md)。
 
 ## 先看这三件事
 
-1. **`.artifacts`已被整体清空**（2026-11-27，不是接手agent所作）。旧卡和旧验收引用的`.artifacts/...`路径都已失效：历史回执、私有原件、QA工装和解析器bundle缓存不在磁盘上，回收站里没有对应条目。
-2. **测试对私有原件有硬依赖。** `apps/api/tests/test_vehicle_pdf_runtime.py`与`test_vehicle_raw.py`断言一份官方车型PDF原件必须位于`.artifacts`下的冻结路径，采用路径上缺失时失败或报错而不是跳过。沿import链依赖它的共13个默认清单模块，2026-11-28实测421项中176通过、98失败、122错误、25跳过，分布见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
-3. **"全量通过"只能来自受管runner的默认清单**（214个文件、6114项，约3.5小时）。此前各轮的"243项"等数字是显式模块子集。默认清单在HEAD上目前不通过，原因就是第2条；修复后的整体通过从未被归档。
+1. **`.artifacts` 于 2026-11-27 被整体清空，关键原件已按冻结摘要恢复。** 官方车型 PDF（3,240,150 B）、R74 论文 PDF（3,302,848 B）与 2017 论文 PDF（2,413,872 B）重新取得后逐字节一致，放回原冻结路径并登记为 `AGENTS.md` 禁删清单；Dunlop 规范页内容已变（640,633 B 对冻结 520,023 B），R74 两份 JSON 回执是历史工具输出，均不可恢复。清空前的历史回执与三套 QA 工装仍不在磁盘上。
+2. **测试对私有原件有硬依赖。** `apps/api/tests/test_vehicle_pdf_runtime.py` 与 `test_vehicle_raw.py` 断言官方车型 PDF 必须位于 `.artifacts` 下的冻结路径，缺失时失败或报错而不是跳过；沿 import 链共 13 个默认清单模块。原件恢复后该族已通过。
+3. **"全量通过"只能来自受管 runner 的默认清单**（214 个文件、6114 项，约 3–3.5 小时）。2026-11-28 已在 HEAD `776119f` 上取得并归档整体通过：6047 通过、0 失败、67 跳过，见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。此前各轮的"243项"等数字是显式模块子集，不能作为全量依据。
 
 ## 当前工程状态
 
 - 合同与数据：数据库迁移为036，PG运行合同为postgres-runtime-schema@4，派生检索索引为accepted-heads-fts@7。最新阶段支持同场混合尺寸，SKU桥、关注、FTS、Web和离线消费者使用逐参测胎尺寸。
-- 真实材料：许可论文完整捕获及22条真实转录值已验；AI显式成绩选择及两组真实报告已验；独立PDF引用和出版物角色合同已落地。原始材料已随`.artifacts`清空，重放条件见全局交接卡。
-- 回归基线：2026-11-21首次运行默认全清单，暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。2026-11-28在HEAD上复验其中12个文件，11个通过，`test_vehicle_binary_review_boundary.py`有22项因官方PDF原件缺失失败；依赖该原件的13个模块共220项失败或错误，详见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
+- 真实材料：许可论文完整捕获及22条真实转录值已验；AI显式成绩选择及两组真实报告已验；独立PDF引用和出版物角色合同已落地。官方车型 PDF、R74 论文 PDF 与 2017 论文 PDF 已按冻结摘要恢复；Dunlop 规范原件与 R74 两份 JSON 回执不可恢复，相关用例保持条件跳过或外部核验未验。
+- 回归基线：2026-11-21首次运行默认全清单，暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。2026-11-28原件恢复后两轮复跑：首轮（af23156）6045通过、1失败（测试自身的 30ms 截止时间竞态）、68跳过；修复竞态后第二轮（776119f）6047通过、0失败、67跳过，runner 与 pytest 退出码均为 0，详见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
 - 平台E2E：Native桌面宿主真实E2E九项与桌面到Web跨设备三项通过（[Native宿主验收](assurance/evidence/native-desktop-host-e2e-2026-11-15.md)）；Android应用与Web双向跨设备九项通过，使用模拟器（[移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md)）；模拟器offlineQa变体175项通过（[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)）。三套工装原先只存在于`.artifacts`，需要重建。
 - WCAG 2.2 AA：自动审计两轮共21项通过，修复了车库与车型适配的标题层级；读屏与全部交互状态的人工核对仍待验，见[WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md)。
-- 真实SKU：两条真实Dunlop SKU经生产解析器核对并冻结同尺寸错合并陷阱，转录未经真人复核，见[真实SKU验收](assurance/evidence/professional-tire-identity-2026-11-15.md)。规范原件已不在磁盘，相关身份用例现为条件跳过。
+- 真实SKU：两条真实Dunlop SKU经生产解析器核对并冻结同尺寸错合并陷阱，转录未经真人复核，见[真实SKU验收](assurance/evidence/professional-tire-identity-2026-11-15.md)。规范原件页面已变、不可按字节重得，相关身份用例现为 5 项条件跳过。
 - 外部条件：首个真实AI采用用户指定的OpenAI Responses API，EPREL尚无Key；真人Golden、macOS／Linux／iOS硬件、生产部署与长周期运行均未具备。
 
 ## 长期有效的用户裁定
@@ -32,18 +32,18 @@
 
 其余裁定与已落地的agent决策见全局交接卡。
 
-## 用户明确接续后的顺序
+## 已完成与后续顺序
 
-1. 核对HEAD、origin/main和git status。
-2. 先向用户确认两件事：清空前的私有原件有没有备份；私有材料以后放在哪里。得到答复前不重跑依赖原件的验收，不改动受保护路径。
-3. 材料到位后在HEAD上重跑默认全清单，结果摘要写进验收文档后删除槽目录。在此之前不得声明全量通过。
-4. 按用户裁决把QA工装固化为仓库脚本，处理私有材料的禁删清单。
-5. 在不依赖外部条件的范围内推进12个模块的余项；真人Golden、真实AI、平台矩阵、长周期监控、WCAG人工项、部署恢复与SLO等外部条件到位后推进。
+1. 已完成：核对 HEAD、origin/main 与工作区；两项材料裁定已取得（清空前无备份、按重新获取处理；沿用 `.artifacts` 冻结路径并在 `AGENTS.md` 登记禁删清单）。
+2. 已完成：恢复官方车型 PDF、R74 PDF、2017 论文 PDF（逐字节核对摘要）；在 HEAD 上重跑默认全清单并归档结果，槽目录已删除。第二轮 6047 通过、0 失败、67 跳过。
+3. 待办：按用户裁决把三套 QA 工装固化为 `scripts/` 下的仓库脚本（Native 宿主、跨设备、WCAG），并重新验证。
+4. 待办：在不依赖外部条件的范围内推进 12 个模块的余项；真人 Golden、真实 AI、平台矩阵、长周期监控、WCAG 人工项、部署恢复与 SLO 等外部条件到位后推进。
 
 ## 历史阶段
 
 | 阶段 | 入口 |
 | --- | --- |
+| 材料恢复与默认全清单通过（776119f） | [全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md) |
 | 默认全清单发现、配套断言同步及`.artifacts`清空后的现状 | [全局交接卡](AGENT-HANDOFF-2026-11-28-GLOBAL.md) |
 | 真机验证冻结与WCAG自动审计 | [WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md) |
 | Android应用与Web跨设备 | [移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md) |
