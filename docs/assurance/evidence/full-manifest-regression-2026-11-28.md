@@ -187,3 +187,68 @@
 ## 流程规则
 
 全量通过只能来自默认清单；证据即跑即归档；私有原件缺失时先报告再处理。规则正文见[全局交接卡](../../AGENT-HANDOFF-2026-11-28-GLOBAL.md)。
+
+## 2026-11-28 原件恢复后的默认全清单复跑（HEAD af23156）
+
+### 裁定与材料
+
+- 用户裁定：`.artifacts` 清空前没有备份，私有原件按重新获取处理；私有材料继续放在 `.artifacts/<冻结路径>`，在仓库根 `AGENTS.md` 登记禁删清单，仓库外不再保留第二份备份。
+- 按冻结摘要重新抓取并逐字节核对，全部与测试内字面量一致：
+
+| 材料 | 字节数 | SHA-256 | 结果 |
+| --- | ---: | --- | --- |
+| 官方车型 PDF | 3,240,150 | `0ab998099f84760224071ba9fbefee9c61650d44b994fc82979bed76e086c60f` | 已放入 `.artifacts/r81-source-and-regression-1e21a0bd37e447c39c7b934ead5a299f/xiaomi-first-generation-2.pdf` |
+| R74 论文 PDF | 3,302,848 | `33471a0b0d0a8c2f172b61b034a8300c65e3ff2372c79782562048133606f635` | 已放入 `.artifacts/r74-live-c726bf6f944a4e6fb094e7ec79188e23/review-original.pdf` |
+| 2017 论文 PDF | 2,413,872 | `85d6850a21e912d345b9eda8b9ce18564a76a020ed2e4c2a201a15a9bd616a91` | 运行结束后放入 `.artifacts/real-crr2017-20261115-r6/original.pdf` |
+
+- Dunlop 规范页现抓 640,633 字节，与冻结的 520,023 字节不符，页面内容已变，**不可按字节重得**。
+- R74 的 `capture-response.json` 与 `findings.json` 是历史捕获工具的执行回执，字节级不可再生；本次运行没有伪造替代文件。
+- 运行开始时 `.artifacts` 下只有上述两份 PDF 与本次槽目录，没有其他历史材料。
+
+### 命令与完整性
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/fm-1128a
+```
+
+HEAD 为 `af23156`，工作区干净；槽名 `fm-1128a`；开始 2026-11-28 09:21:41，结束 11:55:36，用时约 2 小时 34 分。运行期间没有改动仓库文件，`source-before.json` 与 `source-after.json` 的 872 项输入一致（`sources_stable=True`）。
+
+| 项目 | 观察值 |
+| --- | --- |
+| 清单模块数 | 214 |
+| 收集项 | 6114 |
+| 通过／失败／跳过／未完成 | 6045／1／68／0 |
+| runner 退出码／pytest 退出码 | 3／1 |
+| `passed` | false |
+| 自检 | 15/15 通过 |
+| 源输入数／守卫拒绝（非自检） | 872／0 |
+| 正常数据库启动／真实 Provider 调用 | false／0 |
+| `result.json` | 52,598 B，SHA-256 `59f56240f83541d757d4261fa0717348acd75d76c32acd5b21144a8b2a46098a` |
+
+### 唯一失败：测试自身的截止时间竞态
+
+- 用例：`apps/api/tests/test_ai_stream_execution.py::test_whole_producer_deadline_closes_network_and_preserves_unknown_usage`（清单序号 542）。
+- 失败位置是该文件第 151 行 `assert provider.closed == 1 and store.finishes[0]['state'] == 'outcome_unknown'`，调用阶段耗时 0.0034 秒。
+- 单独运行 10 次：7 次通过、3 次失败。
+- 机制：用例把 `ai_streaming.PRODUCER_SECONDS` 调成 0.03 秒，而 `_run` 先用 `asyncio.to_thread` 完成 `start_execution` 声明，再进入 provider。线程跳转偶尔超过 30 毫秒，截止时间在 provider 之前触发，`provider.closed` 保持 0。仓库外探针在 0.03 秒预算下复现 `provider_calls=0`，预算 0.1 秒及以上每次都进入 provider。
+- 结论：这是**测试预算过小造成的竞态**，不是产品回归；产品在截止时间先于网络建立时记录 `outcome_unknown` 的行为本身正确。修复只调整该用例的时间预算并保留原断言，不修改产品代码；修复后另行复跑并归档。
+
+### 跳过归因（68 项）
+
+| 数量 | 原因 |
+| ---: | --- |
+| 34 | 未设置 `R76_REVIEW_ACTUAL_DIR`，专业 Golden 复核只接受显式私有 HTTP 实际目录 |
+| 20 | 未显式提供私有 HTTP actual 目录 |
+| 5 | 品牌适配器独立实时捕获缺失 |
+| 2 | Pirelli 独立实时捕获缺失 |
+| 1 | Round 38 只读备份缺失 |
+| 1 | 2017 论文原件在本次运行开始时尚未落盘（现已恢复） |
+| 5 | Dunlop 规范原件不可按字节重得，身份用例条件跳过 |
+
+合计 68 项，与 `result.json` 的 `outcomes.skipped` 一致；这些都是设计内的条件跳过或材料不可重得，不是失败。与 2026-11-21 首次运行的 62 项相比，本次多出的 6 项正好是 Dunlop 5 项与 2017 论文 1 项。
+
+### 与历史基线的关系
+
+- 2026-11-21 首次默认清单为 6036 通过／16 失败／62 跳过，16 项失败已在 fbe502b 修复。
+- 本次 16 项旧失败全部通过；唯一失败是上述测试竞态，与 fbe502b 无关。
+- 本次仍不能声明"全量通过"：默认清单有 1 项失败。修复该竞态并复跑通过前，相关结论保持未验。
