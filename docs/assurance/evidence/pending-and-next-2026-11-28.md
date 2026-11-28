@@ -3,7 +3,7 @@
 ## 结论
 
 - 默认清单最近一次归档结果（HEAD `776119f`）是 6047 通过、0 失败、67 跳过，见[全清单回归验收](full-manifest-regression-2026-11-28.md)。
-- 本轮用当前官方页面捕获关闭 6 项条件跳过，受管复验 `canary1` 为 155 通过、0 失败、1 跳过、exit 0；**全量清单尚未在新材料下复跑**，因此不声明新基线。
+- 本轮用当前官方页面捕获关闭 6 项条件跳过：`canary1` 复验 155 通过、0 失败、1 跳过；随后的全量复跑（HEAD `1bc6521`）实测 6048 通过、5 失败、61 跳过，6 项新捕获全部执行并通过。5 项失败逐 nodeid 隔离复跑 12/12 通过，属机器非独占的时序噪声；因此仍不声明新材料下的整体通过，洁净复跑待安排。
 - 剩余 61 项跳过中，60 项受不可恢复材料或历史回执约束：54 项 R74 actual 目录、5 项 Dunlop 身份、1 项 Round 38 备份；1 项是 Toyo A/S 来源 schema 漂移。
 - 10 项发布 Gate 与外部条件仍未验；本文件同时给出下一步的优先顺序和需要用户裁决的事项。
 
@@ -24,7 +24,33 @@
 
 ## Toyo Proxes Sport A/S 的来源漂移
 
-现抓 JSON 为 67,424 字节，`parse_html` 在 `toyo.py:150` 抛 `parser_schema_changed`。该捕获**没有保留**，避免把条件跳过变成失败；预期 77 条需要按新 schema 重新核对后才能恢复覆盖。本轮不改适配器，也不调整预期值。
+现抓 JSON 为 67,424 字节、87 条（冻结预期 77 条）。逐行探针定位到根因：官方目录新增 12 条 HL 规格（如 `HL245/35R20`、`HL255/40R20`），领域 `parse_size` 不接受 `HL` 前缀，`toyo.py` 因此按 `parser_schema_changed` 失败关闭。该捕获**没有保留**，避免把条件跳过变成失败。
+
+恢复覆盖需要领域级 HL 支持（尺寸解析、变体字段与相关合同），再把预期从 77 条重核到 87 条；这不是只改适配器的局部修补，本轮不擅自处理。
+
+## 第三轮全量复跑（HEAD 1bc6521，含新捕获）
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/fm-1128c
+```
+
+开始 2026-11-28 16:12 前后，结束 19:35:07；214 个模块、6114 项；**6048 通过、5 失败、61 跳过、0 未完成**；自检 15/15、872 项源输入稳定、守卫拒绝 0。`result.json` 52,598 B，SHA-256 `2cf1a88e48e080f762793d32536f16c43996ebf19751846b9698594d8b6e736e`。
+
+跳过数由 67 降到 61，与关闭 6 项捕获一致；6 项新捕获在本次全量里全部执行并通过（品牌 4、Pirelli 2）。
+
+5 项失败及隔离结果：
+
+| 用例 | 失败位置 | 隔离复跑 |
+| --- | --- | --- |
+| `test_parser_runtime.py::test_real_child_derives_architecture_when_launcher_omits_environment` | `tire_api/parser_runtime.py:370` | 通过 |
+| `test_parser_runtime.py::test_child_failures_are_bounded_killed_and_reaped` | `test_parser_runtime.py:165` | 通过 |
+| `test_parser_runtime.py::test_real_kernel_memory_and_cpu_limits` | `test_parser_runtime.py:180` | 通过 |
+| `test_recall_parser_releases.py::test_actual_two_shape_a_b_a_and_historical_candidates` | `test_recall_parser_releases.py:160` | 通过 |
+| `test_vehicle_binary_dispatch.py::test_provider_later_using_same_error_code_does_not_get_local_zero_token_accounting` | `test_vehicle_binary_dispatch.py:65` | 通过 |
+
+隔离复跑用受管 runner、5 个 nodeid（展开 12 项），槽 `rerun1`，12/12 通过、exit 0，`result.json` SHA-256 `1c26873231d1bd52bed6e43da4edc8e0a20293053d56133aee37504dbdc9a065`。运行期间机器并非独占：20 逻辑核上有 ZCode、桌面宿主等重负载进程，`zusage` 服务累计数千秒 CPU；前三项是真实子进程/内核限制用例，第四项是 72 秒慢用例，第五项是 PDF 采用链的连带断言，形态与负载干扰一致。
+
+结论：第三轮不能作为"新材料下的整体通过"，但确认了两点：6 项新捕获可关闭对应跳过，61 项跳过与登记一致；5 项失败不是稳定回归。新材料下的整体通过仍需一次安静机器上的全量复跑。
 
 ## 剩余失败与待验登记
 
@@ -43,7 +69,7 @@
 
 | 优先级 | 事项 | 预计代价 | 前置条件 |
 | --- | --- | --- | --- |
-| P0 | 带本轮新捕获重跑默认全清单，更新整体基线（预计 6053 通过、0 失败、61 跳过） | 约 3.3 小时，独占机器 | 用户同意后启动；运行期间不改仓库 |
+| P0 | 在安静机器上重跑默认全清单，取得新材料下的整体通过（预计 6053 通过、0 失败、61 跳过） | 约 3.3 小时，需独占 | 第三轮已实跑但受负载影响 5 项失败；隔离均通过 |
 | P0 | 审查并决定是否推送 5 个本地提交（`1bbc171`、`af23156`、`0153cb6`、`776119f`、`83d6ad5`） | 数分钟 | 用户明确“推送” |
 | P1 | 确认 15 项产品决策，优先首发地区、Offline Pack 范围、用户与 Tenant 体系、Native 分发、私有部署 | 一次对话 | 用户逐项裁定 |
 | P1 | 把 Native 宿主、跨设备、WCAG 三套 QA 工装固化为 `scripts/` 脚本并重新验证 | 每个工装半天到一天量级 | 用户裁决范围；沿用模拟器 |
@@ -54,6 +80,6 @@
 
 ## 未验证范围
 
-- 全量清单没有在新捕获材料下复跑；`canary1` 只覆盖 `test_brand_adapters.py` 与 `test_pirelli.py` 两个模块。
+- 新材料下的整体通过尚未取得：第三轮全量因机器负载出现 5 项失败（隔离全部通过），洁净复跑待安排；`canary1` 只覆盖 `test_brand_adapters.py` 与 `test_pirelli.py` 两个模块。61 项跳过与登记一致。
 - 未运行 Web／桌面／移动构建、E2E、真实 Provider、EPREL、生产数据库或长周期监控。
 - 本地提交未推送；推送前仍需按仓库规则审查待推序列。

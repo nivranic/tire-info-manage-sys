@@ -15,7 +15,7 @@
 - 合同与数据：数据库迁移为036，PG运行合同为postgres-runtime-schema@4，派生检索索引为accepted-heads-fts@7。最新阶段支持同场混合尺寸，SKU桥、关注、FTS、Web和离线消费者使用逐参测胎尺寸。
 - 真实材料：许可论文完整捕获及22条真实转录值已验；AI显式成绩选择及两组真实报告已验；独立PDF引用和出版物角色合同已落地。官方车型 PDF、R74 论文 PDF 与 2017 论文 PDF 已按冻结摘要恢复；Dunlop 规范原件与 R74 两份 JSON 回执不可恢复，相关用例保持条件跳过或外部核验未验。
 - 回归基线：2026-11-21首次运行默认全清单，暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。2026-11-28原件恢复后两轮复跑：首轮（af23156）6045通过、1失败（测试自身的 30ms 截止时间竞态）、68跳过；修复竞态后第二轮（776119f）6047通过、0失败、67跳过，runner 与 pytest 退出码均为 0，详见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
-- 待验补记：2026-11-28 晚用当前官方页面捕获关闭 6 项 canary 跳过（品牌 4、Pirelli 2），受管复验 `canary1` 为 155 通过、0 失败、1 跳过；全量清单尚未在新材料下复跑，67 项跳过仍是 `776119f` 的实测值。剩余阻塞与下一步见[失败与待验登记](assurance/evidence/pending-and-next-2026-11-28.md)。
+- 待验补记：2026-11-28 晚用当前官方页面捕获关闭 6 项 canary 跳过（品牌 4、Pirelli 2），全量复跑（`1bc6521`）实测 6048 通过、5 失败、61 跳过；5 项失败隔离复跑全部通过，属机器非独占的时序噪声，仍需安静机器复跑才能声明新材料下的整体通过。剩余阻塞与下一步见[失败与待验登记](assurance/evidence/pending-and-next-2026-11-28.md)。
 - 平台E2E：Native桌面宿主真实E2E九项与桌面到Web跨设备三项通过（[Native宿主验收](assurance/evidence/native-desktop-host-e2e-2026-11-15.md)）；Android应用与Web双向跨设备九项通过，使用模拟器（[移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md)）；模拟器offlineQa变体175项通过（[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)）。三套工装原先只存在于`.artifacts`，需要重建。
 - WCAG 2.2 AA：自动审计两轮共21项通过，修复了车库与车型适配的标题层级；读屏与全部交互状态的人工核对仍待验，见[WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md)。
 - 真实SKU：两条真实Dunlop SKU经生产解析器核对并冻结同尺寸错合并陷阱，转录未经真人复核，见[真实SKU验收](assurance/evidence/professional-tire-identity-2026-11-15.md)。规范原件页面已变、不可按字节重得，相关身份用例现为 5 项条件跳过。
