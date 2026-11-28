@@ -1,0 +1,203 @@
+# 胎迹全局交接卡（长期视角）
+
+更新于2026-11-28，代码基线1bbc171（本卡所在的提交只含文档）。用户要求"从长期、全局视角更新交接文档，然后给一份交接提示词"。本卡把2026-11-15以来的接续轮放回[原始规格](requirements/2026-09-26-tire-intelligence-original.md)的框架（12个模块、10项发布Gate、13项SLO、15项待确认决策），记录长期有效的用户裁定、系统性教训、风险债务和待用户裁决的事项。逐轮证据以[验收目录](assurance/evidence/)为准，[上一张汇总卡](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md)保留当时的细节。
+
+包含本卡的提交由下方第一条命令给出，是否已推送由`git status --short --branch`给出。`.artifacts`已整体清空，旧卡引用的私有回执（各轮`publish.json`等）不再存在，结果摘要只保留在各验收文档中。
+
+```powershell
+git log -1 --format=%H -- docs/AGENT-HANDOFF-2026-11-28-GLOBAL.md
+git rev-parse HEAD
+git ls-remote origin refs/heads/main
+git status --short --branch
+```
+
+## 一页结论
+
+| 维度 | 现状 |
+| --- | --- |
+| 工程实现 | 12个模块均有实现和本机工程证据，主要使用合成材料与合成Provider |
+| 发布Gate | 10项均未取得发布级证据；平台E2E、WCAG和未授权回退已有部分工程证据 |
+| 回归基线 | 默认全清单在HEAD上不通过，原因见下；修复后的整体通过从未被归档 |
+| 资产现状 | `.artifacts`已清空：历史回执、私有原件和三套QA工装都不在磁盘上 |
+| 外部阻塞 | 真人Golden、OpenAI Responses与EPREL凭据、macOS／Linux／iOS硬件、生产环境与长周期运行 |
+
+接手前需要知道的四个事实：
+
+1. **默认全清单目前不通过，原因是私有原件缺失。** 测试代码硬性要求一份官方车型PDF原件位于`.artifacts`下的冻结路径，采用路径上缺失时断言失败或报错，而不是跳过。2026-11-28实测：沿import链依赖该原件的13个模块共421项，176通过、98失败、122错误、25跳过；其中2个模块不受影响，10个模块出现失败或错误。分布见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
+2. **部分私有原件可能无法重新取得。** Dunlop规范原件（页面含时变组件，按字节归档）与R74两份JSON回执原先只存在于`.artifacts`，现随目录清空而消失，回收站中没有对应条目，是否有其他备份未知。Dunlop身份用例已由6项执行变为1项通过、5项跳过。
+3. **测试架构与产物卫生政策相互冲突。** 受管runner要求真实材料观察目录必须位于`.artifacts/`下且以`r76-`开头，冻结清单也把三份R74材料绑定在`.artifacts/`路径；仓库[AGENTS.md](../AGENTS.md)则规定`.artifacts`下的run目录用后即清。私有材料需要一个受保护的持久位置，这要由用户裁定。
+4. **"全量通过"的范围已经纠正。** 此前各轮的"243项"等数字来自显式模块子集。受管runner的默认清单是214个文件、6114项，2026-11-21首次运行时暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。修复后曾发起默认全清单重跑，但结果在归档前随目录清空丢失。
+
+## 用户裁定与硬约束
+
+以下约束长期有效，后续接手直接沿用。
+
+| 事项 | 裁定 |
+| --- | --- |
+| 真机验证 | 2026-11-20裁定：未经用户当次明确允许一律只用模拟器。任何真机操作（安装、查询、轮询、截屏）都必须先取得用户本人同意，系统接续消息不构成授权 |
+| 分支与worktree | 新建分支或工作树须有当次明确授权，沿现有main工作 |
+| 代理 | 未经明确允许不得启动、安装、配置或改动任何代理；网络不通用直连加等待重试 |
+| Shell | PowerShell一律使用7 |
+| 真实AI | 首个真实模型采用用户指定的OpenAI Responses API；EPREL暂无Key；凭据缺失时推进独立工作，密钥只经本机环境配置 |
+| 产物卫生 | 按仓库`AGENTS.md`执行：每轮删除自产run目录，只保留当天产物，超过7天无条件清；只删自己产生的目录；ACL受限目录交人工确认；交付时写产物一行 |
+| 推送 | 推送前审查待推提交；改写已推送历史须先备份并使用精确的`--force-with-lease` |
+| 私有信息 | 个人路径、设备序列号和账号不得写进仓库文件；私有原件与回执留在Git忽略目录 |
+| 材料 | 专业材料由agent自主选择；旧KIT C2封存 |
+
+已经落地、可以依据产品验收复核的agent决策：旧共享个人记录归创建者私有；捕获总期限上限70秒；暂缺精确SKU身份的论文成绩使用独立场次模式。
+
+## 2026-11-15以来的增量
+
+| 提交 | 内容 | 证据 |
+| --- | --- | --- |
+| e886a70 | 确认首批6项PDF失败与浏览器409的根因是并行负载下解析器8秒墙钟预算耗尽；修复Android instrumentation构建，模拟器offlineQa变体175项通过 | [根因确认](assurance/evidence/first-batch-pdf-failures-and-browser-409-2026-11-15.md) ／ [Android](assurance/evidence/android-instrumentation-2026-11-15.md) |
+| 34179e7 | 真实Dunlop精确SKU身份案例：两条真实SKU经生产解析器核对，冻结同尺寸错合并陷阱 | [真实SKU](assurance/evidence/professional-tire-identity-2026-11-15.md) |
+| 5a48c02 | Native桌面宿主真实E2E九项与桌面到Web跨设备三项通过 | [Native宿主](assurance/evidence/native-desktop-host-e2e-2026-11-15.md) |
+| c04595f | Android应用与Web双向跨设备九项通过（模拟器） | [移动端跨设备](assurance/evidence/mobile-cross-device-2026-11-16.md) |
+| 46f2ffe、b2d6ec5 | WCAG 2.2 AA自动审计两轮共21项通过；修复车库与车型适配的标题层级 | [WCAG](assurance/evidence/wcag-core-flows-2026-11-20.md) |
+| dfbe54f | 真机验证冻结写入文档 | [Android](assurance/evidence/android-instrumentation-2026-11-15.md) |
+| fbe502b | 修复默认全清单暴露的16项失败：同步迁移033至036的配套断言，登记身份测试模块 | [全清单回归](assurance/evidence/full-manifest-regression-2026-11-28.md) |
+| 1bbc171 | 新增仓库`AGENTS.md`与产物卫生规则（2026-11-27，不是本接续序列所作） | [AGENTS.md](../AGENTS.md) |
+
+## V1全景记分牌
+
+### 12个模块
+
+| 模块 | 已有实现 | 主要余项 |
+| --- | --- | --- |
+| 轮胎查询 | 在线优先、筛选、授权回退、13区域目录 | 其余P0来源与地区、长期稳定性 |
+| 精确版本 | 代码、GTIN、OE、地区、冲突、Golden、SKU桥及真实Dunlop SKU正例 | 真人Golden复核、错合并指标、更多来源；Dunlop规范原件已不在磁盘 |
+| 车型适配 | SU7轴位、个人Garage、官方PDF与SKU桥 | 更多车型、OE及Native真实消费；官方PDF原件缺失，车型二进制证据测试族当前失败 |
+| 比较 | SKU、个人保存、混合尺寸、条件和真实选录值 | 精确SKU正例及推荐质量 |
+| 测评库 | TestEvent、逐胎尺寸、PDF引用、22条真实成绩及独立PDF合同 | 人工复核、更多真实来源及精确身份 |
+| 信息监控 | Worker、差异、三地召回、通知与SSE | 自然长周期、lag及更多差异 |
+| CRUD | 来源、规则、偏好、测试、账户、Provider与费用规划 | 全实体、生产权限、BYOK及账单 |
+| 证据浏览 | SHA、Parser、引用恢复、许可PDF捕获 | 实际部署、许可治理及对象存储 |
+| 个性化 | 关注、偏好、兴趣、个人Garage及保存比较 | 其余共享实体、桌面与移动直连、长期质量（桌面到Web、Android与Web的车库已验） |
+| AI研究 | grounding、流式、报告、检索评估及显式成绩选择 | 真实Responses与Embeddings、语义质量 |
+| 对外能力 | REST、SSE、SDK、Webhook、API Key、PG角色 | 公网接收端、吞吐、SDK产品化及完整WebSocket |
+| 管理后台 | 健康、回滚、隔离、任务、纠错与审计 | 生产IAM、Tenant、RLS及完整发布验收 |
+
+### 10项发布Gate
+
+| Gate | 已有工程证据 | 缺口 |
+| --- | --- | --- |
+| P0来源provenance 100% | 来源快照、Parser摘要与证据浏览已实现 | 来源与地区覆盖未补齐，未按发布范围取证 |
+| 未授权本地回退0次 | 回退授权合同与拒绝路径测试；Web、桌面宿主、Android应用核心流程E2E | 全平台核心流程未全覆盖 |
+| Golden SKU错合并0次 | 真实Dunlop双SKU案例经生产解析器核对（agent转录） | 真人Golden为0；错合并指标没有代表性样本 |
+| AI事实回答引用覆盖100% | grounding、流式与报告用合成Provider验证 | 真实模型调用为0，语义质量未验 |
+| 高危AuthZ／SSRF漏洞0 | PG运行角色、越权SQL拒绝、SSRF防护等专项测试 | 没有完整安全验收和生产权限验证 |
+| P0／P1未处理故障0 | 默认全清单暴露的16项潜伏失败已修复，11个文件在HEAD上复验通过 | 默认全清单在HEAD上因原件缺失不通过；开放风险未逐项关闭 |
+| WCAG 2.2 AA核心流程 | 自动审计21项通过 | 读屏与全部交互状态的人工核对 |
+| 六类目标平台核心E2E | Windows桌面宿主、Web、Android（模拟器）通过 | macOS、Linux、iOS没有硬件；真机经用户裁定冻结 |
+| Adapter健康及回滚 | 健康检查、bundle验证与回滚入口已实现 | 全部P0来源与长期运行 |
+| 数据库／Parser版本回退 | 迁移前进与回滚测试、bundle版本回退 | 实际部署切换与完整发布包回退 |
+
+### 13项SLO
+
+13项SLO为结构化查询P95≤300ms、设备本地检索P95≤200ms、输入反馈≤100ms、移动网络LCP≤2.5s、Adapter自身开销≤300ms、live query P95≤3s、按源策略5至10秒超时、通知lag≤5分钟、可用性99.9%、RPO≤15分钟、RTO≤60分钟、未授权回退0次、Golden错合并0次。生产级达标证据均未建立，各阶段验收中的专项结果不构成SLO达标声明。
+
+### 15项待确认决策
+
+除AI通道（用户指定OpenAI Responses API）和专业材料（agent自主选择可许可材料，未购买）外，本卡没有逐项复核15项决策的历史裁定记录。下表照录规格建议，建议接手时与用户逐项确认，优先是首发地区、Offline Pack范围、用户与Tenant体系、Native分发和私有部署。
+
+| 待确认项 | 规格建议 |
+| --- | --- |
+| 产品首批轮胎范围 | 先乘用车与SUV，商用与摩托后续 |
+| 首发地区 | 中国、EU／UK、US |
+| 本地知识库定义 | 服务端自有证据库加可选设备Offline Pack |
+| 完全单机运行 | 未指定，建议作为企业或高级模式 |
+| Offline Pack大小 | 默认仅Garage、Watchlist与最近证据 |
+| 用户体系 | 个人账户优先，预留团队Tenant |
+| 是否保存VIN | 默认不保存 |
+| AI付费方式 | 平台额度与BYOK都支持 |
+| 中国区AI Provider | 未指定 |
+| 是否做价格与库存监控 | 建议P2 |
+| 是否购买专业测试数据授权 | 未指定 |
+| Windows 10长期支持期 | 建议兼容并明确EOL风险 |
+| Native分发方式 | App Store、Play、签名的DMG、MSIX为主 |
+| 目标用户量与SLA | 按小型正式SaaS设计，99.9%为后期目标 |
+| 是否要求企业私有部署 | 架构保持可自托管，MVP不做完整安装产品 |
+
+## 长期有效的流程规则
+
+1. **全量通过只能来自默认清单。** 显式`--targets`子集只作快速反馈，不得作为全量通过声明的依据；显式子集曾让16项潜伏失败多轮未被发现。
+2. **证据即跑即归档。** 每批运行结束立刻把通过数、失败数、跳过数、输入数和`result.json`摘要写进验收文档，然后删除槽目录。会话结束时仍在运行的批，结果按未归档处理。
+3. **改迁移、来源清单或监控队列时同步配套断言。** 登记表见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
+4. **解析器预算对负载敏感。** 8秒墙钟预算包含排队、bundle拷贝和子进程启动，重负载必须串行执行；出现失败先做文件级隔离重跑再判回归。
+5. **QA工装放进仓库。** 需要反复使用的验收工装应放在`scripts/`下并参数化路径；放在`.artifacts`的工装会随清理丢失。
+6. **私有原件缺失时先报告再处理。** 不要为了让测试通过而放宽对原件的硬性要求，也不要在没有原件的情况下声明相关验收通过。
+
+## 风险与债务登记
+
+| 编号 | 事项 | 级别 | 处理方向 |
+| --- | --- | --- | --- |
+| R1 | 默认全清单在HEAD上不通过：车型二进制证据族因官方PDF原件缺失失败，整体通过从未取证 | 高 | 恢复原件后重跑并归档 |
+| R2 | 私有原件与回执丢失，其中一部分可能无法重新取得 | 高 | 用户确认是否有备份 |
+| R3 | 私有材料必须位于`.artifacts`，与产物卫生政策冲突 | 高 | 用户裁定持久位置与禁删清单 |
+| R4 | Native宿主、跨设备与WCAG三套QA工装只存在于已清空的目录 | 中 | 固化为仓库脚本并重新验证 |
+| R5 | 真人Golden为0，真实SKU正例只有agent转录且原件缺失 | 高 | 外部复核 |
+| R6 | 15项产品决策未逐项经用户确认 | 中 | 逐项确认 |
+| R7 | WCAG读屏与全部交互状态的人工核对未做 | 中 | 人工核对 |
+| R8 | 解析器8秒墙钟对负载敏感，Windows文件打开延迟的根因未归因 | 中 | 串行纪律，根因待查 |
+| R9 | 仓库内既有的个人环境信息：README构建命令、`device-sync48`夹具清单和部分历史交接卡含绝对路径 | 低 | 改为占位符或环境变量 |
+| R10 | 仓库根的一次性日志（`chrome-headless-shell.*.log`、`debug.log`），归属不明 | 低 | 交用户判断 |
+
+## 环境重建与复跑要点
+
+`.artifacts`清空后，API虚拟环境、parser bundle缓存、Web生产构建、桌面Rust构建目录和Android APK输出仍在磁盘上，但前端或原生代码有改动后都要重建。Gradle发行包缓存已清空，种子化做法见[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)。
+
+受管回归在仓库根目录运行，槽名要短（Windows路径长度上限），机器要独占，用分离进程启动：
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/<短槽名>
+```
+
+默认清单约需3.5小时。真实材料相关的验收需要先恢复原件，观察目录必须以`r76-`开头并位于`.artifacts/`下，通过`--actual-dir`显式指定。
+
+Native宿主E2E、跨设备E2E和WCAG审计的工装已丢失，需要按[Native宿主](assurance/evidence/native-desktop-host-e2e-2026-11-15.md)、[移动端跨设备](assurance/evidence/mobile-cross-device-2026-11-16.md)和[WCAG](assurance/evidence/wcag-core-flows-2026-11-20.md)三份验收中记录的链路重建。共同的注意事项：fixture API启动前先确认端口空闲；Web生产构建的API代理默认指向本机8000端口；Android应用经`adb reverse`连接本机调试通道；驱动React页面时不要缓存DOM节点。
+
+## 私有资料与重放
+
+| 材料 | 冻结摘要位置 | 能否重新取得 | 影响 |
+| --- | --- | --- | --- |
+| 官方车型PDF原件 | `test_vehicle_pdf_runtime.py`与`test_vehicle_raw.py`内的字节数和SHA-256 | 静态文件，原则上可经正常HTTPS重新捕获并核对摘要；官方文件若已变更需要重新复核 | 13个可达模块中10个出现失败或错误，共220项；`test_vehicle_raw`另有25项条件跳过 |
+| R74 PDF原件 | [冻结manifest](../packages/domain-types/fixtures/professional-test-bridge-v1/manifest.json) | 同上 | 完整7案例观察器 |
+| R74两份JSON回执 | 同上 | 来源是历史工具回执，恢复脚本已随目录清空丢失，能否再取得未知 | 完整7案例观察器及依赖它的验收 |
+| 2017年论文原件 | [字面量](../packages/domain-types/fixtures/professional-test-pdf-v1/real-crr2017-original-measurements.json)与数据README | 静态文件，可重新取得并核对摘要 | 真实HTTP用例 |
+| Dunlop规范原件 | [字面量](../packages/domain-types/fixtures/professional-tire-source-v1/real-dunlop-sportmaxx-rt2-identity.json)与[README](../packages/domain-types/fixtures/professional-tire-source-v1/README.md) | 页面含时变组件，按字节归档的正文通常无法重新抓取 | 身份用例条件跳过，当前6项中5项跳过 |
+| 品牌适配器金丝雀捕获、Pirelli研究捕获、Round 38备份 | 各测试内的路径约定 | 未逐项确认 | 条件跳过 |
+
+材料缺失时对应用例多数条件跳过，摘要不符时失败；官方车型PDF原件在采用路径上缺失即失败或报错。
+
+## 待用户裁决
+
+1. `.artifacts`清空前是否有备份，尤其是Dunlop规范原件、R74两份JSON回执和官方车型PDF原件。
+2. 私有材料的持久存放位置。建议在仓库`AGENTS.md`登记禁删清单，把冻结清单引用的`.artifacts`子路径列为受保护目录，并在仓库外保留一份备份。
+3. 是否把Native宿主、跨设备与WCAG工装固化为`scripts/`下的仓库脚本。
+4. 自然长周期监控的运行方式：定时短批，或常驻进程。
+5. 15项产品决策逐项确认。
+6. 真实模型与EPREL凭据、macOS／Linux／iOS环境，以及真机验收是否解冻。
+
+## 接手后的顺序
+
+1. 用上方命令核对仓库与远端，阅读本卡、原始规格和上表证据。
+2. 先向用户确认两件事：私有原件是否有备份，私有材料以后放在哪里。得到答复前不重跑依赖原件的验收，也不改动受保护路径。
+3. 材料到位后在HEAD上重跑默认全清单，把结果摘要写进验收文档后删除槽目录。在此之前不得声明全量通过。
+4. 按用户裁决固化QA工装，处理`.artifacts`禁删清单。
+5. 在不依赖外部条件的范围内推进12个模块表中的余项。
+6. 外部条件到位后推进真人Golden、真实模型、EPREL、平台矩阵、长周期监控、部署恢复与SLO。
+
+## 可复制接手提示词
+
+```text
+接手胎迹完整V1。先读docs/AGENT-HANDOFF-CURRENT.md、docs/AGENT-HANDOFF-2026-11-28-GLOBAL.md、原始规格及卡内证据链接，再用卡内命令核对HEAD、origin/main和工作区。
+
+项目现状：12个模块均有实现和本机工程证据，主要使用合成材料和合成Provider；10项发布Gate均无发布级证据。2026-11-27 .artifacts 被整体清空，历史回执、私有原件和三套QA工装都不在磁盘上。测试硬性依赖 .artifacts 下的官方车型PDF原件，缺失时车型二进制证据族直接失败，所以HEAD上的默认全清单目前不通过。此前各轮的“243项”等数字来自显式模块子集；默认清单是214个文件、6114项，约需3.5小时。
+
+先问我两件事再动手：私有原件有没有备份；私有材料以后放在哪里。得到答复前不要重跑依赖原件的验收，不要改动受保护路径。材料到位后第一件事是在HEAD上重跑默认全清单，把结果摘要写进验收文档后删除槽目录；在此之前不得声明全量通过。
+
+硬约束：未经我当次明确允许一律只用模拟器，不做任何真机操作；新分支、worktree和代理须有当次明确授权；PowerShell用7；真实AI采用OpenAI Responses API，EPREL暂无Key，凭据缺失时推进独立工作；产物卫生按仓库AGENTS.md执行，只删自己产生的目录，交付时写产物一行；推送前审查待推提交。个人路径、设备序列号和账号不写进仓库文件。
+
+交付时说明实际验证、失败和待验范围。
+```

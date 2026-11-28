@@ -1,36 +1,55 @@
 # 胎迹 Agent 接手入口
 
-更新于2026-11-15。用户要求完成本轮后暂停推进，本轮提交、push及远端核对后暂停完整目标，后续实施等待用户明确接续。
+更新于2026-11-28。用户要求从长期、全局视角更新交接文档并给出交接提示词，本轮完成后暂停推进，后续实施等待用户明确接续。
 
-先读[最新交接卡](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md)，其中汇总12个模块的进度、当前合同、剩余需求、暂停状态及接手提示词。本轮结果与回执摘要见[专业Golden PDF验收](assurance/evidence/professional-golden-pdf-2026-11-15.md)，前阶段首次失败见[AI成绩选择验收](assurance/evidence/ai-test-measurement-selection-2026-11-15.md)。需求以[原始规格](requirements/2026-09-26-tire-intelligence-original.md)为准。
+先读[全局交接卡](AGENT-HANDOFF-2026-11-28-GLOBAL.md)，其中汇总用户裁定、V1记分牌、风险债务、待用户裁决的事项和接手提示词。需求以[原始规格](requirements/2026-09-26-tire-intelligence-original.md)为准。2026-11-15及以前的细节见[上一张汇总卡](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md)。
+
+## 先看这三件事
+
+1. **`.artifacts`已被整体清空**（2026-11-27，不是接手agent所作）。旧卡和旧验收引用的`.artifacts/...`路径都已失效：历史回执、私有原件、QA工装和解析器bundle缓存不在磁盘上，回收站里没有对应条目。
+2. **测试对私有原件有硬依赖。** `apps/api/tests/test_vehicle_pdf_runtime.py`与`test_vehicle_raw.py`断言一份官方车型PDF原件必须位于`.artifacts`下的冻结路径，采用路径上缺失时失败或报错而不是跳过。沿import链依赖它的共13个默认清单模块，2026-11-28实测421项中176通过、98失败、122错误、25跳过，分布见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
+3. **"全量通过"只能来自受管runner的默认清单**（214个文件、6114项，约3.5小时）。此前各轮的"243项"等数字是显式模块子集。默认清单在HEAD上目前不通过，原因就是第2条；修复后的整体通过从未被归档。
 
 ## 当前工程状态
 
-- 最新阶段支持同场混合尺寸，SKU桥、关注、FTS、Web和离线消费者使用逐参测胎尺寸。派生检索索引为accepted-heads-fts@7。
-- 许可论文完整捕获及22条真实转录值已验，支持冻结捕获期限。AI显式成绩选择及10／12条两组真实报告已验，保留原成绩序号及PDF引用。整场单包61,421字节超过44,000字节上限，原失败保留。
-- 本轮独立PDF引用和出版物角色合同已落地，22条真实成绩经正常上传、保存及读取核对。R74三份缺失材料按冻结摘要恢复，9个外部绑定通过，旧54项条件用例全部执行通过。
-- 本轮最终6模块243通过、0失败、0跳过、869输入稳定，25子进程全部回收，捕获库关闭。完整7案例观察器工程通过，发布Gate为inconclusive，代表性真实SKU正例与真人Golden均0。
-- 前阶段API专项239、Web69、PG／TLS6及浏览器复跑11项通过。首批6项PDF回归失败和浏览器409根因已确认为环境性解析器8秒墙钟超时（并行负载所致），见[根因确认](assurance/evidence/first-batch-pdf-failures-and-browser-409-2026-11-15.md)。
-- 本轮完成Android instrumentation构建修复（Kotlin对齐）与模拟器offlineQa变体175项执行全过。Gradle发行包经镜像校验摘要后种子化，构建链路已可复现，见[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)。**用户2026-11-20裁定：未经当次明确允许一律仅限模拟器验证，真机（含vivo 10AG9K2P9S002J1）验证已冻结**，越权的真机操作已全部停止并清理。
-- 真实Dunlop精确SKU身份案例落地：规范原件与live回执raw_hash一致，两条真实SKU经生产解析器核对并冻结同尺寸错合并陷阱；agent转录未复核，真人Golden待外部复核，见[真实SKU验收](assurance/evidence/professional-tire-identity-2026-11-15.md)。
-- Native桌面宿主真实E2E通过：Rust基线192项；真实Tauri宿主应用内双账户、会话重置、离线包归属变化九项全过；同账户Web生产构建消费桌面车库数据（跨设备桌面→Web），见[Native宿主验收](assurance/evidence/native-desktop-host-e2e-2026-11-15.md)。
-- 移动端跨设备真实E2E通过：真实Android应用（offlineQa，模拟器Android 14）经ADB reverse本机调试通道与Web生产构建在同一账户下双向交换车库数据，九项检查三阶段全过（移动创建→Web消费并创建→移动消费），见[移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md)。
-- WCAG 2.2 AA核心流程自动审计建立（两轮）：axe六视图0违规+键盘遍历6项通过；仿真媒体与布局约束15项全过（reduced-motion生效、forced-colors切换且axe清洁、320px四状态无横向滚动且移动导航可操作、200%等效缩放无溢出）；修复车库/车型适配标题层级及consent标题不一致（三端typecheck与测试全过）。仅读屏与全部交互状态人工核对仍待验，见[WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md)。
-- 数据库迁移为036，PG运行合同为postgres-runtime-schema@4。目标部署按实际catalog与当前API源码生成批准合同。
-- 上阶段已完成账户持久归属和个人Garage／保存比较。旧共享记录归创建者私有，该策略由agent依据创建证据制定。
-- 首个真实AI采用用户指定的OpenAI Responses API。EPREL尚无Key，真实模型与监管接口验收继续待外部条件。
-- 原规格按12个模块、10项发布Gate、13项SLO及15项待确认决策组织。完整发布验收余项见最新交接卡。
+- 合同与数据：数据库迁移为036，PG运行合同为postgres-runtime-schema@4，派生检索索引为accepted-heads-fts@7。最新阶段支持同场混合尺寸，SKU桥、关注、FTS、Web和离线消费者使用逐参测胎尺寸。
+- 真实材料：许可论文完整捕获及22条真实转录值已验；AI显式成绩选择及两组真实报告已验；独立PDF引用和出版物角色合同已落地。原始材料已随`.artifacts`清空，重放条件见全局交接卡。
+- 回归基线：2026-11-21首次运行默认全清单，暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。2026-11-28在HEAD上复验其中12个文件，11个通过，`test_vehicle_binary_review_boundary.py`有22项因官方PDF原件缺失失败；依赖该原件的13个模块共220项失败或错误，详见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
+- 平台E2E：Native桌面宿主真实E2E九项与桌面到Web跨设备三项通过（[Native宿主验收](assurance/evidence/native-desktop-host-e2e-2026-11-15.md)）；Android应用与Web双向跨设备九项通过，使用模拟器（[移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md)）；模拟器offlineQa变体175项通过（[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)）。三套工装原先只存在于`.artifacts`，需要重建。
+- WCAG 2.2 AA：自动审计两轮共21项通过，修复了车库与车型适配的标题层级；读屏与全部交互状态的人工核对仍待验，见[WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md)。
+- 真实SKU：两条真实Dunlop SKU经生产解析器核对并冻结同尺寸错合并陷阱，转录未经真人复核，见[真实SKU验收](assurance/evidence/professional-tire-identity-2026-11-15.md)。规范原件已不在磁盘，相关身份用例现为条件跳过。
+- 外部条件：首个真实AI采用用户指定的OpenAI Responses API，EPREL尚无Key；真人Golden、macOS／Linux／iOS硬件、生产部署与长周期运行均未具备。
 
-## 用户明确接续后的优先事项
+## 长期有效的用户裁定
 
-1. 核对HEAD、origin/main、git status和本阶段发布回执。
-2. 前阶段首批PDF失败及浏览器409根因已确认（环境性解析器墙钟超时，2026-11-15接续轮），按串行运行纪律继续。
-3. Android模拟器instrumentation、Native桌面宿主E2E（含跨设备桌面→Web）、移动端跨设备（Android应用↔Web双向）与WCAG自动审计（axe+键盘，人工读屏项待验）已完成；真机验证未经用户当次明确允许一律不做（默认仅模拟器）。推进真人Golden、iOS/macOS/Linux矩阵，再按条件验收真实AI、长期监控、WCAG人工项、部署恢复与SLO。
+| 事项 | 裁定 |
+| --- | --- |
+| 真机验证 | 2026-11-20裁定：未经用户当次明确允许一律只用模拟器，任何真机操作都要先取得用户本人同意 |
+| 分支、worktree与代理 | 须有当次明确授权；网络不通用直连加等待重试 |
+| Shell | PowerShell一律使用7 |
+| 产物卫生 | 按仓库[AGENTS.md](../AGENTS.md)执行，只删自己产生的目录，交付时写产物一行 |
+| 私有信息 | 个人路径、设备序列号和账号不写进仓库文件 |
+
+其余裁定与已落地的agent决策见全局交接卡。
+
+## 用户明确接续后的顺序
+
+1. 核对HEAD、origin/main和git status。
+2. 先向用户确认两件事：清空前的私有原件有没有备份；私有材料以后放在哪里。得到答复前不重跑依赖原件的验收，不改动受保护路径。
+3. 材料到位后在HEAD上重跑默认全清单，结果摘要写进验收文档后删除槽目录。在此之前不得声明全量通过。
+4. 按用户裁决把QA工装固化为仓库脚本，处理私有材料的禁删清单。
+5. 在不依赖外部条件的范围内推进12个模块的余项；真人Golden、真实AI、平台矩阵、长周期监控、WCAG人工项、部署恢复与SLO等外部条件到位后推进。
 
 ## 历史阶段
 
 | 阶段 | 入口 |
 | --- | --- |
+| 默认全清单发现、配套断言同步及`.artifacts`清空后的现状 | [全局交接卡](AGENT-HANDOFF-2026-11-28-GLOBAL.md) |
+| 真机验证冻结与WCAG自动审计 | [WCAG验收](assurance/evidence/wcag-core-flows-2026-11-20.md) |
+| Android应用与Web跨设备 | [移动端跨设备验收](assurance/evidence/mobile-cross-device-2026-11-16.md) |
+| Native桌面宿主E2E与桌面到Web跨设备 | [Native宿主验收](assurance/evidence/native-desktop-host-e2e-2026-11-15.md) |
+| 首批PDF失败与浏览器409根因 | [根因确认](assurance/evidence/first-batch-pdf-failures-and-browser-409-2026-11-15.md) |
+| 专业Golden PDF与真实Dunlop SKU | [Golden PDF交接](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md) |
 | AI显式成绩选择及两组真实报告 | [AI选择交接](AGENT-HANDOFF-2026-11-15-AI-SELECTION.md) |
 | 捕获期限及真实滚阻论文 | [论文交接](AGENT-HANDOFF-2026-11-15-CRR2017.md) |
 | 混合尺寸合同及三端离线 | [混合尺寸交接](AGENT-HANDOFF-2026-11-15-MIXED-SIZES.md) |
@@ -42,4 +61,4 @@
 | 来源、PG权限、停机恢复与发布 | [阶段总览](AGENT-HANDOFF-2026-11-14-PUBLISH.md) |
 | 更早实现总表 | [历史总表](AGENT-HANDOFF-2026-11-13.md) |
 
-旧KIT C2沿封存状态和原始失败记录处理，细节保留在对应历史卡及验收中。
+旧KIT C2沿封存状态和原始失败记录处理，细节保留在对应历史卡及验收中。旧卡中的`.artifacts/...`路径和发布回执均为清空前的历史记录。
