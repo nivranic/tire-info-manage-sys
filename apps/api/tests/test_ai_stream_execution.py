@@ -152,7 +152,10 @@ def test_whole_producer_deadline_closes_network_and_preserves_unknown_usage(monk
         assert store.finishes[0]['usage'] is None and store.finishes[0]['answer'] is None
         await supervisor.shutdown()
 
-    monkeypatch.setattr(ai_streaming, 'PRODUCER_SECONDS', .03)
+    # The whole-producer budget must outlast the thread-pool DB claim inside
+    # _run; a 0.03 s budget raced that hop on Windows and sometimes fired
+    # before the provider opened, leaving provider.closed == 0.
+    monkeypatch.setattr(ai_streaming, 'PRODUCER_SECONDS', 1.0)
     asyncio.run(scenario())
 
 
