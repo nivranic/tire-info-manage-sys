@@ -1,7 +1,9 @@
-# 默认全清单回归与配套断言同步（2026-11-21 至 2026-11-28）
+# 默认全清单回归与配套断言同步（2026-11-21 至 2026-11-29）
 
 ## 结论
 
+- 2026-11-29 获批在允许硬链接的本机执行环境完成默认清单。`1f737b6` 加召回并发测试修订上，214 个模块、6114 项，6053 通过、0 失败、61 跳过、0 未完成，runner 与 pytest 均退出 0。六项可用 canary 回放全部通过。
+- 2026-11-28 晚在 `1f737b6` 上启动默认全清单。第 4102 项 setup 后停止推进，单项隔离运行重现停滞。终止前 4101 项完成 teardown，进度记录为 3378 通过、659 失败、64 跳过，另有 2013 项未完成，未生成最终回执。详情见文末。
 - 2026-11-28 原件恢复后，默认全清单在 HEAD `776119f` 上通过：214 个文件、6114 项，6047 通过、0 失败、67 跳过，runner 与 pytest 退出码均为 0。`af23156` 上的首轮复跑有 1 项测试竞态失败，修复后第二轮通过；两轮细节见文末。
 - 受管runner的默认清单是214个文件、6114项。2026-11-21首次完整运行，暴露16项潜伏失败，根因是迁移033至036落地时配套断言没有同步，已在fbe502b修复。
 - 修复后的整体通过没有归档证据。2026-11-21修复后的11个单文件复验槽全部通过，随后的全清单重跑结果在归档前丢失。
@@ -11,7 +13,7 @@
 
 ## 范围与方法
 
-回归入口是`scripts/run_api_worker_regression.py`。不带`--targets`时运行默认清单`TEST_MODULES`；`--targets`指定的子集只用于快速反馈。受管批在独占机器上以分离进程运行，每个槽目录带`result.json`，其中`execution.outcomes`给出通过、失败、跳过和未完成数。受管批的junit失败文本被runner抑制，失败原因靠对目标文件的直接pytest诊断取得。
+回归入口是 `scripts/run_api_worker_regression.py`。不带 `--targets` 时运行默认清单 `TEST_MODULES`。`--targets` 指定的子集用于快速反馈。受管批使用新的槽和固定测试输入，机器正常响应时可以并行其他工作。每个槽带 `result.json`，其中 `execution.outcomes` 给出通过、失败、跳过和未完成数。受管批的 JUnit 失败文本由 runner 抑制，失败原因从目标文件的直接 pytest 诊断取得。
 
 2026-11-28的复验在`.artifacts`已被清空的环境上进行：运行前磁盘上只有本次自建的槽目录，没有任何历史私有原件。
 
@@ -304,3 +306,433 @@ HEAD `776119f`，工作区干净；槽名 `fm-1128b`；开始 2026-11-28 12:08:4
 - Dunlop 规范原件与 R74 两份 JSON 回执不可恢复，相关用例保持条件跳过或外部核验未验；不得据此声明专业 Golden 或身份验收通过。
 - 两轮槽目录均在归档后删除；结果摘要与 `result.json` 摘要值已写入本文。
 - 2026-11-28 晚补：用当前官方页面捕获关闭了 6 项 canary 跳过（品牌 4、Pirelli 2），受管复验见[失败与待验登记及下一步建议](pending-and-next-2026-11-28.md)；本文的 67 项跳过仍是 `776119f` 当次全量运行的实测值，新材料下尚未复跑全量。
+
+## 2026-11-28 晚：默认全清单在 NHTSA 召回并发用例停滞（HEAD 1f737b6）
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/v1r1
+```
+
+开始于香港时间 20:31:49。启动时工作区干净，三份冻结 PDF 与六份 canary 捕获均按登记核对字节数和 SHA-256。机器照常运行后台任务；默认清单没有指定子集，也没有指定私有 HTTP actual 目录。
+
+| 项目 | 观察值 |
+| --- | --- |
+| 默认模块清单／收集项 | 214／6114 |
+| 已完成 teardown | 4101 |
+| 已完成项的通过／失败／跳过 | 3378／659／64 |
+| 未完成 | 2013（1 项只有 setup，2012 项无报告） |
+| 失败阶段 | call 627 项，setup 32 项 |
+| 自检 | 15/15 通过 |
+| 最后记录 | 第 4102 项 `test_recalls.py::test_two_sessions_reject_late_304_after_newer_campaign_adoption` 的 setup 通过，20:31:49 启动后于 21:34:19 写出 |
+| 中止 | 21:40 左右，最后一行已超过 5 分钟无变化。启动器会话退出码 1，重定向句柄释放。未取得 Python runner 或 pytest 退出码 |
+| `progress.jsonl` | 2,864,432 B，SHA-256 `75cd9da89dc844c14bc77f1cdc9c6a0067b744a074d0792437e9672c01002cc8` |
+| `result.json`、`source-after.json`、runner 失败回执 | 未生成，无法核对源输入前后一致性和守卫最终计数 |
+
+进度计数按用例的 setup、call 和 teardown 记录归并，属于中断前的观察。失败涉及多个模块，包括 SAMR／Safety Gate AI 测试、离线更新、原文证据索引和设备 AI。此前全量的五项时序噪声无法解释或归类这批失败，仍需实际失败回执或隔离取证。
+
+| 隔离槽 | 观察值 | 回执 |
+| --- | --- | --- |
+| `v1d1`，合成 PDF 子进程 `test_actual_child_preserves_pages_and_reaps_resources` | 全量中的第 146 项调用 24.208 秒失败；隔离调用 11.577 秒通过，runner／pytest 退出码 0／0，872 项输入稳定，守卫拒绝 0 | `result.json` 22,402 B，SHA-256 `a670c6354db06bf1df2ac3b97d03c60a93c6d75ed0f58ed053ca000607933889` |
+| `v1d2`，第 4102 项召回并发用例 | 收集 1 项，setup 通过；单独运行仍无 call 和 teardown。60 秒后外部启动器仅终止该槽进程，返回 124 | 无 `result.json`。`progress.jsonl` 274 B，SHA-256 `156cad0c43791d43739f757231f9e377fc9491d274f93c89904bc8120664ebef` |
+
+召回用例无期限等待适配器的 `fetched` 信号。首次在线查询若未建立快照，或后台查询提前返回、在发信号前失败，主协程可以一直等待。隔离运行重现了停滞；截至本次回执，触发该路径的实际返回原因还未核实。合成 PDF 用例的单次隔离通过仅证实该个案未重现。
+
+### 停滞触发链及修订验证
+
+同一受管守卫中的合成召回请求返回 HTTP 200、`consent_required`、`recall_source_fetch_failed`。合成探针记录到 `CaptureWriteError(evidence_capture_failed)`，其异常链为 `ObjectStoreError(object_write_failed)` 和 `os.link` 的 `PermissionError`，Windows 错误码 5。runner 本身的守卫拒绝计数为 0。`probe.json` 1,637 B，SHA-256 `e30128f2d57174454888613e0c38933794081a1586e879430f291170984a6f1b`。
+
+在仓库忽略目录用合成字节独立比较，默认 Codex 执行沙箱允许创建、写入并同步临时文件，但拒绝创建硬链接。获批解除该外层限制后，同一操作成功，源与目标字节一致。受管 runner 的守卫仍启用。这一证据说明了召回预置快照缺失的原因，尚未逐项归因此前的 659 条失败。
+
+召回用例现在显式检查初始在线证据，并在带期限的范围内等待适配器信号或后台查询先结束。已有的迟到 304、快照头变更和历史写入断言继续执行。
+
+| 隔离槽 | 验证 | 结果与回执 |
+| --- | --- | --- |
+| `v1d3` | 外层沙箱内，修订后的召回用例 | 立即报告初始在线前置条件失败，调用 0.098 秒，runner／pytest 退出码 3／1，0／1／0／0。`result.json` 22,303 B，SHA-256 `ac81da34720cb5c2b96f81871e9a40ff11eaac027b5fddd8eec0dbeeb72ea618` |
+| `v1d4` | 获批在允许硬链接的环境中运行同一召回用例与合成 PDF 子进程用例 | 2／0／0／0，runner／pytest 退出码 0／0。`result.json` 22,718 B，SHA-256 `ab28f2d3a23ab391cf031deb6e225f47d5a9dedc2b5679da0674e5e5cb3d651b` |
+
+两槽均核对 872 项源输入稳定、守卫拒绝 0、资源关闭。中断的全量槽及控制台槽已清理，共 5,156,975,325 B；六个诊断槽清理 24,027,880 B。
+
+## 2026-11-29 默认全清单通过（HEAD 1f737b6 加召回并发测试修订）
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/v1r2
+```
+
+本机按次批准在允许硬链接的环境执行，受管 runner 的文件、子进程及网络守卫仍启用。机器照常运行后台任务。执行时 `HEAD` 为 `1f737b6`，工作区包含本轮召回并发测试和验收记录修订。测试文件绑定 SHA-256 为 `38a81871f42c2fc1ddd798b47e035eb4d07985467b079bf3545ee47c05653485`。开始于香港时间 2026-11-28 21:46:19，回执完成 2026-11-29 00:46:05，进程退出 00:46:17，用时约 3 小时。
+
+| 项目 | 实测 |
+| --- | --- |
+| 默认模块／收集／启动 | 214／6114／6114，测试标识唯一 |
+| 通过／失败／跳过／未完成 | 6053／0／61／0 |
+| 进程／runner／pytest 退出码 | 0／0／0 |
+| `passed`／`not_a_full_suite_pass` | `true`／`false` |
+| 自检 | 15/15 |
+| 源输入／守卫拒绝（非自检）／报告失败 | 872 项前后完全一致／0／0 |
+| 资源关闭／只读备份不变 | `true`／`true` |
+| 正常数据库启动／真实 Provider 或接收端调用 | `false`／0 |
+| `result.json` | 52,588 B，SHA-256 `326193b91ec8e760f04bb5a6ab70257a1d482894607373f7bbfd8fe495e0c82e` |
+
+上一轮停住的第 4102 项在本轮通过，call 耗时 0.197 秒。六项已有捕获的 canary 均通过。61 项跳过中，专业 Golden 的 bindings、checks、review 分别为 10、20、24 项，Dunlop 身份 5 项，Round 38 只读备份 1 项，Toyo A/S 来源 canary 1 项。跳过数按本次进度记录核对；缺失原因见[待验登记](pending-and-next-2026-11-28.md)。
+
+默认清单证据覆盖本次 API／Worker 回归。Web、Native／跨设备、真人 Golden、真实 OpenAI Responses、EPREL、生产发布及长期运行由各自验收记录跟踪。
+
+回执核对与归档后已删除 `v1r2`，并核对目录不存在。本槽已清理 214,053 个文件，共 13,157,562,237 B。
+
+## Toyo HL 后续默认回归与 PDF 隔离复验
+
+当前源码（HEAD `1f737b6` 加工作区的召回测试修订和 Toyo HL 改动）使用受管 runner 的默认清单，在香港时间 05:25:11 完成。Toyo A/S 临时捕获已在专项验收归档后清理。
+
+| 项目 | 实测 |
+| --- | --- |
+| 模块／收集／启动 | 214／6,128／6,128，测试标识唯一 |
+| 通过／失败／跳过／未完成 | **6,065／2／61／0** |
+| 进程／runner／pytest 退出码 | 3／3／1 |
+| 自检／源输入／守卫拒绝／报告失败 | 15／15；873 项前后一致；0；0 |
+| 资源及隔离 | 资源已关闭，只读备份未改变，正常数据库未启动，真实 Provider 或接收端调用 0 |
+| `result.json` | 52,593 B，SHA-256 `7d5de700fb3d89830430b3ad3bf3c1aca17f04ee3fdf787b492da9d08a742f42` |
+
+默认回归前段的第 8、9 项在 `test_test_pdf_changes_after_dispatch_reject_answer_and_retain_actual_usage` 的 call 阶段失败，分别耗时 38.894 秒、56.679 秒。对该函数的四种参数另开隔离槽，实测 4 通过、0 失败、0 跳过、0 未完成，runner 和 pytest 均退出 0。873 项输入前后一致，守卫拒绝 0。隔离批 `result.json` 22,582 B，SHA-256 `9783cb6d1b68348ff42c8c1cbe1c391d4c70cf7b2e10b2e6bac046b854224a1a`。隔离批未重现这两项失败，整轮计数以默认回归回执为准。
+
+第 4,116 项召回并发用例通过，call 耗时 0.104 秒。61 项跳过为专业 Golden 54 项、Dunlop 身份 5 项、Round 38 只读备份 1 项、Toyo A/S 临时捕获 1 项。
+
+核对回执摘要后，先解除指向同一槽内部的三处测试 junction，再清理槽内 214,053 个文件，共 13,160,760,750 B。全量槽和隔离诊断槽均已删除。三份恢复的冻结 PDF 仍与登记摘要一致。
+
+## 2026-11-29 V1 本机候选默认回归
+
+基线 `1f737b6e254598330d859fada5c41b5615818e7b` 加 R4 候选工作区输入。香港时间 10:48 启动，15:18:33 结束。输出槽为 `.artifacts/v1f29`。使用仓库默认清单，完整执行 214 个模块。[候选源码与材料](v1-local-candidate-2026-11-29.md#基线与材料)
+
+```powershell
+apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/v1f29
+```
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 默认模块／收集／已启动 | 214／6,129／6,129，测试标识唯一 |
+| 通过／失败／跳过／未完成 | **6,005／63／61／0** |
+| 阶段 | 准备失败 15，调用失败 48，收尾失败 0。369 项子测试通过 |
+| 进程／runner／pytest 出口 | 3／3／1，原始失败判定保留 |
+| 输入与资源 | 874 项输入首尾一致，15 项自检通过，非自检守卫拒绝 0，报告失败 0，资源已关闭。只读备份状态一致。正常数据库启动和真实 Provider／接收端调用均为 0 |
+| `result.json` | 52,596 B，SHA-256 `71141b802dda3cfb76ec5142f07fb85d1d7c00a78096787ba1eff5ccebcffa07` |
+| `source-before.json` 与 `source-after.json` | 均为 155,596 B，SHA-256 `889001cf8a9ebe07ff3b9cdf1d09b92b7549d6c2351b9b8f10b860e74094d397` |
+| `test-reports.json` | 3,265,635 B，SHA-256 `9ee5bafdbf56b6ee8f78de34909f905c4ba2e2275ccb36743da6a3b9ef22770f` |
+| `progress.jsonl` | 4,290,068 B，SHA-256 `670134a543482df331aef471759cc40195231d4e0b6701fe244382b685c86628` |
+| `classification.json` | 232 B，SHA-256 `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+
+第 7–10 项四个 PDF 变动参数均通过，调用分别为 50.103101、48.114931、43.539313、37.929331 秒。它们分别覆盖授权撤销、测评修订、原件变化及证据标记损坏，均断言拒绝答案、保留用量并只调用一次合成模型。上一轮第 8、9 项触发原因仍待定。
+
+本轮第 65、66 项停在授权响应断言，耗时 106.875677、21.042515 秒。第 67 项停在原件捕获后的索引响应断言，耗时 10.721170 秒。定向诊断的三项均在索引返回 `parser_timeout` 时失败，复现到同一测试组，第 67 项的失败阶段相同。全量回执按既有隐私合同仅记录错误类型、文件、行号，前两项的授权响应码与整轮其他失败的底层原因仍待确认。[专项诊断](v1-pdf-diagnostics-2026-11-29.md)
+
+车型二进制失败集中在预期在线基线建立与其后续使用。下表保留逐项编号与断言位置。同名参数用例按编号区分，回执保密规则省略参数值与断言消息。
+
+| 编号 | 用例 | 阶段与位置 |
+| --- | --- | --- |
+| 65 | `test_original_text_retrieval.py::test_pdf_source_attribution_precedes_region_and_region_filters_apply_before_candidates` | 调用，`test_original_text_retrieval.py:54`，`AssertionError` |
+| 66 | `test_original_text_retrieval.py::test_pdf_source_attribution_requires_independent_embedding_authorization` | 调用，`test_original_text_retrieval.py:54`，`AssertionError` |
+| 67 | `test_original_text_retrieval.py::test_pdf_publication_uses_frozen_capture_policy_and_preserves_history` | 调用，`test_original_text_retrieval.py:311`，`AssertionError` |
+| 843 | `test_goodyear.py::test_fixed_url_and_real_parser_child` | 调用，`parser_runtime.py:370`，`Failure` |
+| 907 | `test_dunlop.py::test_fixed_source_and_actual_isolated_child` | 调用，`parser_runtime.py:370`，`Failure` |
+| 1089 | `test_safety_gate.py::test_old_fourteen_entry_package_remains_executable` | 调用，`parser_runtime.py:370`，`Failure` |
+| 2430 | `test_golden_release_gate.py::test_legacy_relative_regression_is_readable_but_cannot_approve_or_publish` | 调用，`test_golden_release_gate.py:36`，`AssertionError` |
+| 2435 | `test_golden_release_gate.py::test_host_only_execution_digest_drift_invalidates_golden_gate` | 调用，`test_golden_release_gate.py:115`，`AssertionError` |
+| 2436 | `test_golden_release_gate.py::test_host_only_execution_digest_drift_invalidates_golden_gate` | 调用，`test_golden_release_gate.py:119`，`AssertionError` |
+| 2438 | `test_golden_release_gate.py::test_host_validation_file_drift_invalidates_existing_golden_evaluation` | 调用，`test_golden_release_gate.py:158`，`AssertionError` |
+| 2439 | `test_golden_release_gate.py::test_valid_legacy_vehicle_is_not_exempted_from_human_golden_gate` | 调用，`test_golden_release_gate.py:201`，`AssertionError` |
+| 2440 | `test_golden_release_gate.py::test_reviewed_vehicle_structure_runs_without_claiming_sku_merge_coverage` | 调用，`test_golden_release_gate.py:225`，`AssertionError` |
+| 2897 | `test_nhtsa.py::test_real_recall_child_and_legacy_eight_source_bundle_still_execute` | 调用，`parser_runtime.py:370`，`Failure` |
+| 3209–3210、3212 | `test_parser_runtime.py::test_real_child_matches_fixed_pure_parser` | 调用，`parser_runtime.py:370`，`Failure` |
+| 3214 | `test_parser_runtime.py::test_saved_real_source_excerpts_roundtrip_child` | 调用，`parser_runtime.py:370`，`Failure` |
+| 3224 | `test_parser_runtime.py::test_real_kernel_memory_and_cpu_limits` | 调用，`test_parser_runtime.py:182`，`Failure` |
+| 4027 | `test_recall_parser_releases.py::test_actual_two_shape_a_b_a_and_historical_candidates` | 调用，`test_recall_parser_releases.py:164`，`AssertionError` |
+| 4030 | `test_recall_parser_releases.py::test_safety_loss_blocks_approval_for_both_shapes` | 调用，`test_recall_parser_releases.py:214`，`TypeError` |
+| 4031 | `test_recall_parser_releases.py::test_damaged_control_can_be_repaired_using_same_raw_accepted_evidence` | 调用，`test_recall_parser_releases.py:230`，`AssertionError` |
+| 4041 | `test_recall_parser_releases.py::test_sqlite_restart_checkpoint` | 调用，`test_recall_parser_releases.py:145`，`AssertionError` |
+| 5110 | `test_test_events.py::test_pdf_measurement_rejects_wrong_original_or_location_without_an_event` | 调用，`test_document_text.py:44`，`AssertionError` |
+| 5115 | `test_test_events.py::test_pdf_measurement_rejects_rewritten_quote_and_preserves_previous_revision` | 调用，`test_document_text.py:44`，`AssertionError` |
+| 5116 | `test_test_events.py::test_pdf_measurement_checks_revision_again_after_original_extraction` | 调用，`test_document_text.py:44`，`AssertionError` |
+| 5400 | `test_vehicle_binary_approval.py::test_v2_review_is_metadata_only_and_post_cannot_parse_or_adopt` | 调用，`test_vehicle_binary_approval.py:58`，`AssertionError` |
+| 5410–5416 | `test_vehicle_binary_approval.py::test_review_and_later_consumption_recheck_original_q_not_only_new_hash` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5417–5418、5420 | `test_vehicle_binary_approval.py::test_binary_review_requires_verified_baseline_query_and_fact_integrity` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5419 | `test_vehicle_binary_approval.py::test_binary_review_requires_verified_baseline_query_and_fact_integrity` | 调用，`test_vehicle_binary_approval.py:347`，`AssertionError` |
+| 5421–5422 | `test_vehicle_binary_approval.py::test_authoritative_object_is_rechecked_after_review` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5423 | `test_vehicle_binary_approval.py::test_shared_revision_latest_keep_revokes_pending_and_expiry_never_auto_renews` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5424 | `test_vehicle_binary_approval.py::test_existing_inflight_run_and_original_capture_cannot_consume_new_approval` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5425 | `test_vehicle_binary_approval.py::test_mapping_and_parser_aba_do_not_consume_previous_identity` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5426 | `test_vehicle_binary_approval.py::test_source_inflight_fence_preserved_without_invalidating_historical_review` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5427 | `test_vehicle_binary_approval.py::test_notification_insert_failure_rolls_back_use_and_domain_writes_together` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5428 | `test_vehicle_binary_approval.py::test_concurrent_decisions_and_actual_queries_use_only_one_approval` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5490 | `test_vehicle_binary_consumers.py::test_actual_r90_approved_binary_supports_local_relations_without_side_effects` | 调用，`test_vehicle_binary_approval.py:55`，`AssertionError` |
+| 5491 | `test_vehicle_binary_consumers.py::test_production_pending_rejects_list_detail_preview_and_new_revision` | 准备，`test_vehicle_binary_consumers.py:80`，`AssertionError` |
+| 5492–5493 | `test_vehicle_binary_consumers.py::test_trusted_local_permission_cannot_enable_provider_or_export` | 准备，`test_vehicle_binary_consumers.py:80`，`AssertionError` |
+| 5494–5502 | `test_vehicle_binary_consumers.py::test_binary_selected_damage_fails_before_policy_and_never_returns_partial_list` | 准备，`test_vehicle_binary_consumers.py:80`，`AssertionError` |
+| 5527 | `test_vehicle_binary_dispatch.py::test_pending_pack_analysis_and_direct_reservation_have_no_side_effects` | 准备，`test_vehicle_binary_dispatch.py:65`，`IndexError` |
+| 5544 | `test_vehicle_binary_dispatch.py::test_replacing_memory_arguments_cannot_disable_durable_vehicle_gate` | 准备，`test_vehicle_binary_dispatch.py:65`，`IndexError` |
+| 5628 | `test_vehicle_binary_knowledge.py::test_dispatched_error_or_postcall_local_refusal_never_invents_zero_usage` | 准备，`test_vehicle_binary_knowledge.py:50`，`AssertionError` |
+| 5758 | `test_vehicle_binary_reparse.py::test_binary_golden_required_gate_cannot_be_acknowledged_away` | 调用，`test_vehicle_binary_reparse.py:309`，`IndexError` |
+| 5783 | `test_vehicle_binary_review_boundary.py::test_actor_rows_remain_locked_through_review_commit_and_audit_freezes_user` | 调用，`test_vehicle_binary_approval.py:58`，`AssertionError` |
+
+61 项条件跳过逐项有来源。Toyo 临时 canary 缺独立捕获 1 项，Round 38 缺只读备份 1 项，专业 Golden 的显式私有 HTTP 实跑目录缺失 54 项，其中 bindings／review 为 34 项、checks 为 20 项。另 5 项来自 Dunlop 冻结原件，回执对该组省略跳过提示，已通过对应测试的固定摘要门核对。R74 两份历史回执及 Dunlop 冻结原件仍缺失，旧材料状态保留。[材料与待验](pending-and-next-2026-11-28.md#剩余失败与待验登记)
+
+归档后核对并移除 3 个指向同槽内部的测试 junction，删除本轮 209,683 个文件，共 12,965,378,204 B。复核 `.artifacts/v1f29` 已不存在。
+
+## 2026-11-29 R7 源码目录对照
+
+R7 默认运行的第 1,829 项 `test_preparation_response_views_are_consumable_through_public_sdk` 在调用阶段失败。固定相同源码、材料和受管执行条件，在默认回归继续运行时另开独立槽复现该项。复现停在 `test_device_ai_routes_prepare.py:510` 的 Node 退出码断言。最小 Node 导入对照产生 `Device AI contract tests must read tracked fixtures only; ignored .artifacts reads are forbidden.`。固定的 SDK 钩子对文件绝对路径匹配 `.artifacts` 路径段，R7 原副本把源码放在该段下。[SDK 链路](../../../apps/api/tests/test_device_ai_routes_prepare.py#L436) · [禁止读取产物钩子](../../../packages/api-client/tests/device-ai/no-artifacts-hook.mjs)
+
+将同一份候选源码和材料复现到项目忽略的 `.mimosa/r7c` 后，同一项通过。两个专项均核对 874 项受管源码一致，`source-before.json` SHA-256 为 `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6`，资源已关闭、意外拒绝 0。新旧副本的 11 项材料绑定也逐字节一致。产品、测试和隔离守卫未改；默认运行原始失败仍计入该轮终态。
+
+| 源码目录 | 通过／失败／跳过／未完成 | runner／pytest | `result.json` |
+| --- | --- | --- | --- |
+| `.artifacts/v1r7qa` | 0／1／0／0 | 3／1 | 22,558 B，`964431c5efc1e1972aa0cf6c1ec82541badc84617962ee761964448df3f29526` |
+| `.mimosa/r7c` | 1／0／0／0 | 0／0 | 22,556 B，`0ab15f506147aa2b7329b9e15bbfa96c9acd9f023cc4fc852d59e4460e638657` |
+
+更正目录默认收集为 214 个模块、6,133 项，与原 R7 按相同用例顺序。收集 `result.json` 为 49,493 B，SHA-256 `daa64cb4d3fb6ad03aa33534b19114188df1d0da751d6fef284807086c9e6de6`。随后在该目录启动默认全量，未传 `--targets`。两个已完成的诊断槽已清理，共 875,188 B，候选副本和在途全量槽继续保留。
+
+原目录的另一个 SDK 用例 `#3894` 在调用阶段失败。两边分别用新槽复跑 `test_raw_evidence_v2_sdk_behavior`，仍使用同一个拒绝 `.artifacts` 路径的 Node 钩子。原目录在 `test_raw_evidence_v2_sdk.py:24` 的 Node 退出码断言失败，更正目录通过。两批 874 项受管源码摘要均为 `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6`，资源已关闭，意外拒绝 0。原目录默认回归还观察到 `#3891` 的子进程故障场景失败，断言和归因待该轮终态。
+
+| `#3894` 隔离复跑 | 通过／失败／跳过／未完成 | runner／pytest | `result.json` 字节数／SHA-256 |
+| --- | --- | --- | --- |
+| R7 原目录 | 0／1／0／0 | 3／1 | 22,144 B／`7bf05372ff50b1689e38de13a8d13516b6dc24b3617d2388b9bbe3a9ea4ad67e` |
+| R7 更正目录 | 1／0／0／0 | 0／0 | 22,142 B／`f167c5a21ad6e3924778f654914562b7b2c49d3917f6717011056bbf87bf7955` |
+
+两批诊断执行退出后清理本次短槽，共 685,574 B。两轮默认全量的源码、材料和回执目录保留供在途进程及终态核验。
+
+在 R7 更正目录用本机权限受管复跑 `#3891`，**1／0／0／0**，runner／pytest 退出码 0／0。故障注入的子进程返回 `parser_crashed`，监督耗时 2,922 ms、子进程退出码 61、已回收、输出均为 0 B。用例通过既有断言，核对应用仍可读取原件且未写入快照、事实和验证记录。874 项输入一致，资源已关闭，意外拒绝 0。`result.json` 为 22,193 B，SHA-256 `e8941edd721fcb1544f90824d427b1546433bd28c9acbbad1d5945d8e025eefd`。阶段回执为 189 B，SHA-256 `0545dd66e2c869c5e090d318a7da23e38c542eca8cd5fe7eb5821e08f9cef201`。原目录默认失败继续单独登记。[用例断言](../../../apps/api/tests/test_raw_captures.py#L338)
+
+## 2026-11-29 R6 默认全量终态
+
+R6 使用 `1f737b6` 与封存的 53 项源码、工装变更，在香港时间 15:58–19:38:48 执行默认清单。214 个模块收集并启动 6,133 项，均有唯一序号，**6,000 通过、72 失败、61 跳过、0 未完成**。runner／pytest 退出码 3／1。874 项受管输入前后一致，报告写入失败和受管守卫意外拒绝均为 0，资源已关闭，分类为 `raw_verdict_preserved`。[R6 固定源码](v1-local-candidate-2026-11-29.md#r6-源码与默认全量)
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,598 | `3bf1c29e551840fe50ab7b9d015d3a3aede4c3eb4665262f4a37c5b60b6acd7a` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `test-reports.json` | 3,270,199 | `21d9c59afab70676acf46915f383cca4c44f75e2f3aea1fd7a6e484e70306d46` |
+| `source-before.json` | 155,597 | `335d9436f8a27a1f5a211fa8c36a14bbf9f1ece660088937c5932648bfe12472` |
+| `source-after.json` | 155,597 | `335d9436f8a27a1f5a211fa8c36a14bbf9f1ece660088937c5932648bfe12472` |
+| `nodeids.json` | 1,109,836 | `ff477cd16865c761feea6727468865b5719675855eee9bdc9d16fdcabddfa161` |
+
+### 失败位置
+
+| 用例模块 | 阶段 | 回执位置 | 默认序号 |
+| --- | --- | --- | --- |
+| `test_ai_original_text.py` | call | `test_document_text.py:44` | 2–10、12 |
+| `test_ai_original_text.py` | call | `test_test_events.py:49` | 11、13 |
+| `test_ai_original_text.py` | call | `test_ai_original_text.py:71` | 15 |
+| `test_original_text_retrieval.py` | call | `test_original_text_retrieval.py:58` | 63 |
+| `test_original_text_retrieval.py` | call | `test_original_text_retrieval.py:311` | 64–65、68–70 |
+| `test_original_text_retrieval.py` | call | `test_original_text_retrieval.py:54` | 67 |
+| `test_text_embeddings.py` | call | `test_document_text.py:44` | 118 |
+| `test_document_pdf.py` | call | `parser_runtime.py:370` | 146 |
+| `test_document_text.py` | call | `test_document_text.py:56` | 150 |
+| `test_document_text.py` | call | `test_document_text.py:44` | 151–152 |
+| `test_recall_parser_releases.py` | call | `test_recall_parser_releases.py:145` | 4031 |
+| `test_recall_parser_releases.py` | call | `test_recall_parser_releases.py:199` | 4032–4033 |
+| `test_recall_parser_releases.py` | call | `test_recall_parser_releases.py:138` | 4045 |
+| `test_vehicle_binary_approval.py` | call | `test_vehicle_binary_approval.py:55` | 5411、5413 |
+| `test_vehicle_binary_consumers.py` | setup | `test_vehicle_binary_consumers.py:80` | 5502–5512、5517–5521 |
+| `test_vehicle_binary_consumers.py` | call | `test_vehicle_binary_approval.py:55` | 5513–5516 |
+| `test_vehicle_binary_reparse.py` | call | `test_vehicle_binary_reparse.py:309` | 5762 |
+| `test_vehicle_binary_review_boundary.py` | call | `test_vehicle_binary_approval.py:58` | 5767 |
+| `test_vehicle_binary_review_boundary.py` | call | `test_vehicle_binary_approval.py:55` | 5768–5786 |
+
+第 7–10 项 PDF 变更用例均停在索引前置断言。两轮 R7 在默认顺序通过这四项。R6 终态回执提供了断言位置，响应错误码仍取各次独立观测。车型与发布相关的原始断言结果按上表保留。[PDF 对照](v1-pdf-diagnostics-2026-11-29.md#r6-与-r7-默认顺序对照) · [R7 车型实际超时](v1-parser-copy-timing-2026-11-29.md#r7-车型复核前置阶段超时)
+
+### 跳过来源
+
+| 数量 | 默认序号 | 原因 |
+| ---: | --- | --- |
+| 1 | 759 | Toyo 缺该项单独实际捕获 |
+| 1 | 2496 | 缺 Round 38 只读备份 |
+| 34 | 3479–3488、3650–3673 | 专业 Golden 绑定及复核未配置显式私有 HTTP 实跑目录 |
+| 20 | 3548–3567 | 专业 Golden 检查未配置显式私有 HTTP 实跑目录 |
+| 5 | 3675–3679 | Dunlop 冻结原件缺失。回执省略提示，已按对应测试源核对 |
+
+接手时核对 `.artifacts/v1f629/` 已移除。终态和各回执摘要见本节，清理前字节数未在本次接手复核中获得。
+
+## 2026-11-29 R7 原目录默认全量终态
+
+香港时间 16:46–20:42:11，从 `.artifacts/v1r7qa` 的固定 R7 源码运行默认清单。214 个模块收集并完成 6,133 个唯一用例，原始结果为 **6,062 通过、10 失败、61 跳过、0 未完成**。runner／pytest 退出码 3／1，分类为 `raw_verdict_preserved`。另有 369 个子用例通过。874 项受管源码前后逐字节一致，11 项材料与封存摘要相符。按默认顺序核对全部用例的执行报告及 teardown。报告错误、受管意外拒绝、真实 Provider 和外部接收端调用均为 0，只读备份状态未变，资源已关闭。[R7 源码与固定输入](v1-local-candidate-2026-11-29.md#延迟导入副本的-web-复验) · [材料摘要](v1-local-candidate-2026-11-29.md#字节级重建核对)
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,592 | `b64630e8d5eac9984e453d348e6f27302de8cf93aba4dd74a3e7bf5001e223d5` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `test-reports.json` | 3,253,750 | `573102a1cdb97b0d480e6cea34e85d83d60908d568ed1607c964259a8841b82d` |
+| `source-before.json` | 155,597 | `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6` |
+| `source-after.json` | 155,597 | `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6` |
+| `nodeids.json` | 1,109,836 | `ff477cd16865c761feea6727468865b5719675855eee9bdc9d16fdcabddfa161` |
+| `progress.jsonl` | 4,296,338 | `5a9f47566cc49313fb79159bd0c80db10fa0f9c5cc076be4d28114e1c5157aca` |
+| `subtest-reports.json` | 51,186 | `7b94b98a7fdcd5314a4148a0fba92c8f441b8fcabdb6e7ff90090a65b7f6f717` |
+
+十项均为调用阶段断言。SDK 的 `#1829` 和 `#3894` 已通过同字节的路径对照，确认原目录触发 SDK 对 `.artifacts` 读取的拒绝。`#3891` 在更正路径的受管对照里通过，故障注入收到了 `parser_crashed` 并完成回收。七项车型审批的底层响应码未写进默认终态，另有同族专项实际捕获了 `parser_timeout`。每项原始结果按下表保留。[SDK 与子进程对照](#2026-11-29-r7-源码目录对照) · [车型分段回执](v1-parser-copy-timing-2026-11-29.md#r7-车型复核前置阶段超时)
+
+| 用例模块 | 断言位置 | 默认序号 |
+| --- | --- | --- |
+| `test_device_ai_routes_prepare.py` | 510 | 1829 |
+| `test_raw_captures.py` | 346 | 3891 |
+| `test_raw_evidence_v2_sdk.py` | 24 | 3894 |
+| `test_vehicle_binary_approval.py` | 58 | 5425、5432 |
+| `test_vehicle_binary_approval.py` | 55 | 5426–5429、5431 |
+
+61 项跳过的用例序号与 R6 相同。`#759` 缺 Toyo 独立捕获，`#2496` 缺 Round 38 只读备份，专业 Golden 的绑定、检查及复核缺显式私有 HTTP 实跑目录，分别为 10、20、24 项。`#3675–3679` 对应 Dunlop 冻结原件缺失，原因按测试固定摘要门核对。[跳过序号](#跳过来源)
+
+归档并核对三个运行进程均已退出后，清理 `.artifacts/v1r7qa/.artifacts/full/`，删除 212,802 个文件、13,101,004,384 B。三个路径测试生成的 junction 均指向本槽，先解除链接，再删除自产槽。R7 预览 ZIP、两个在途默认槽、Safety Gate 调度槽及冻结原件仍保留。
+
+## 2026-11-29 R7 更正目录默认全量终态
+
+香港时间 17:49–21:42:41，使用 `.mimosa/r7c` 固定源码运行默认清单。214 个模块收集并完成与 R7 原目录同序的 6,133 个唯一用例，原始结果为 **6,039 通过、33 失败、61 跳过、0 未完成**。runner／pytest 退出码 3／1，分类为 `raw_verdict_preserved`。另外 369 个子用例通过。874 项受管源码首尾相符，和原目录的内容摘要一致，11 项材料与封存摘要相符。报告错误、受管意外拒绝、真实 Provider 和接收端调用均为 0，只读备份状态未变，资源已关闭。[R7 路径对照](#2026-11-29-r7-源码目录对照) · [材料摘要](v1-local-candidate-2026-11-29.md#字节级重建核对)
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,592 | `d4baca605ac0f9671a999dfce6ad16df59a8a120b034910aa73938bd6f41e3de` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `test-reports.json` | 3,260,291 | `86906e044d961a8910de62ea8cb5fde77d6c04dceb0c9ba5f541c9f7318728dc` |
+| `source-before.json` | 155,597 | `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6` |
+| `source-after.json` | 155,597 | `b952df4b39a38831a61b9d27663d7f30396dcc20b3f68c593169460d3c0ec6f6` |
+| `nodeids.json` | 1,109,836 | `ff477cd16865c761feea6727468865b5719675855eee9bdc9d16fdcabddfa161` |
+| `progress.jsonl` | 4,296,403 | `a128c631c3c927fee59f4b6a57614032ef679ce7b7c9955ab1f2f0fe0dacf743` |
+| `subtest-reports.json` | 51,186 | `7b94b98a7fdcd5314a4148a0fba92c8f441b8fcabdb6e7ff90090a65b7f6f717` |
+
+两个 SDK 用例 `#1829`、`#3894` 及子进程故障恢复 `#3891` 在该轮均通过。33 项失败均发生于调用阶段。独立专项证实部分典型 PDF 用例触发解析超时，也观察到执行环境的对象存储硬链接限制。下表保留原始位置，未观察到的默认失败响应码继续留待定位。[PDF 分段诊断](v1-pdf-diagnostics-2026-11-29.md#r7-更正目录的-pdf-分段诊断)
+
+| 用例模块 | 回执位置 | 默认序号 |
+| --- | --- | --- |
+| `test_original_text_retrieval.py` | `test_original_text_retrieval.py:73` | 68 |
+| `test_original_text_retrieval.py` | `test_original_text_retrieval.py:311` | 69–70 |
+| `test_text_embeddings.py` | `test_document_text.py:44` | 118 |
+| `test_document_pdf.py` | `parser_runtime.py:368` | 146 |
+| `test_document_pdf.py` | `test_document_pdf.py:106` | 147 |
+| `test_document_text.py` | `test_document_text.py:56` | 150 |
+| `test_document_text.py` | `test_document_text.py:44` | 151–154、157–160、162–169 |
+| `test_document_text.py` | `test_document_text.py:112` | 155 |
+| `test_document_text.py` | `test_document_text.py:123` | 156 |
+| `test_document_text.py` | `test_document_text.py:140` | 161 |
+| `test_document_text.py` | `test_document_text.py:202` | 170 |
+| `test_document_text.py` | `test_document_text.py:233` | 172 |
+| `test_document_text.py` | `test_document_text.py:256` | 173 |
+| `test_parser_releases.py` | `test_parser_releases.py:442` | 3203 |
+| `test_parser_runtime.py` | `parser_runtime.py:368` | 3215–3216 |
+| `test_vehicle_binary_review_boundary.py` | `test_vehicle_binary_approval.py:55` | 5768 |
+
+61 项跳过的序号与来源逐一对照，和 R6 及 R7 原目录相同。[跳过序号及原因](#跳过来源)
+
+归档并确认 R7 更正目录的运行进程退出后，清理 `.mimosa/r7c/.artifacts/full/`，删除 213,846 个文件、13,156,289,432 B。三个本槽路径测试 junction 已先解除链接。候选文件和 R8 在途槽仍保留。
+
+## 2026-11-29 R8 本机候选默认全量通过
+
+香港时间 19:29:39–22:42:53，从 `.mimosa/r8a` 的固定源码运行默认清单。用时约 3 小时 13 分钟。214 个模块收集并完成 6,133 个唯一用例。原始结果为 **6,072 通过、0 失败、61 跳过、0 未完成**，runner／pytest 退出码 0／0，分类为 `raw_verdict_preserved`，另有 369 个子用例通过。全部收集顺序和执行报告逐项对齐，均已完成 teardown。874 项受管源码前后一致，11 项材料均符合冻结摘要。报告错误、受管守卫意外拒绝、真实 Provider 和接收端调用均为 0。只读备份状态未变，资源已关闭，已核对 runner、包装和子进程均退出。[封存源码与材料](v1-local-candidate-2026-11-29.md#r8-独立候选与全量输入) · [同版本 SU7 浏览器流程](v1-local-candidate-2026-11-29.md#r8-su7-浏览器复验)
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,588 | `576e8ae6709dfffd0eceb17b6bcbd055c44122ac4585d688af0cd316159b3b17` |
+| `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
+| `test-reports.json` | 3,250,760 | `5bd91857add5e52a216d61b8d3079444b3da77a1ce082123d7cd18d84003d03d` |
+| `source-before.json` | 155,597 | `a9c5cfd118b18e13cb60e44f0b9afa99ac91c303013fa6bb7f5f2a059b26460c` |
+| `source-after.json` | 155,597 | `a9c5cfd118b18e13cb60e44f0b9afa99ac91c303013fa6bb7f5f2a059b26460c` |
+| `nodeids.json` | 1,109,836 | `ff477cd16865c761feea6727468865b5719675855eee9bdc9d16fdcabddfa161` |
+| `progress.jsonl` | 4,296,286 | `a2d91fb698203cbd4bfb8b0478e4328ec49b98a0318ced087d35df2c0e267b88` |
+| `subtest-reports.json` | 51,186 | `7b94b98a7fdcd5314a4148a0fba92c8f441b8fcabdb6e7ff90090a65b7f6f717` |
+
+61 项条件跳过逐项有来源。`#759` 缺 Toyo 独立实际捕获，`#2496` 缺 Round 38 只读备份，专业 Golden 的 `#3479–3488`、`#3548–3567`、`#3650–3673` 缺显式私有 HTTP 实跑目录，依次为 10、20、24 项。`#3675–3679` 缺冻结 Dunlop 原件。R74 的两份历史回执继续登记为缺失。[待验材料](pending-and-next-2026-11-28.md#剩余失败与待验登记)
+
+R8 的默认顺序中，第 7–10 项 PDF 拒绝、两项 SDK 路径用例、子进程崩溃后的恢复，以及两轮 R7 失败的车型审批与复核均已通过。初始 PDF 第 8、9 项失败的触发原因仍待原始证据。R6 与两轮 R7 的各自失败结果保留在本页。本轮证据满足本机候选的默认全量要求。真人、生产权限、正式平台及发布门槛另见[V1 发布验收](../v1-release-status.md)。
+
+终态归档后重新比对八份回执的字节数和 SHA-256。清理进程正常退出，解除三个测试 junction，删除自产槽 `.mimosa/r8a/.artifacts/full/` 的 214,055 个文件，共 13,162,875,194 B。随后核对四个默认运行槽均已移除。R8 源码 ZIP 为 338,156 B，固定源码与输入副本为 51,103,944 B，保留供复验。三份冻结 PDF 的原件摘要复核一致。
+
+## 2026-11-29 R9 锁定默认全量
+
+香港时间 23:12 从 `.mimosa/r9a` 的封存输入启动默认清单，未传 `--targets`。214 个模块收集 6,133 项，`nodeids.json` 为 1,109,836 B，SHA-256 与 R8 相同，为 `ff477cd16865c761feea6727468865b5719675855eee9bdc9d16fdcabddfa161`。启动时 874 项输入清单为 155,597 B，SHA-256 `a9c5cfd118b18e13cb60e44f0b9afa99ac91c303013fa6bb7f5f2a059b26460c`，另已核对 11 份材料。终态回执待生成。[R9 固定输入](v1-local-candidate-2026-11-29.md#r9-web-无障碍修订)
+
+23:36 截至结束 teardown 的计数为 **64 通过、2 失败、0 跳过**，第 67 项正在运行。第 7–10 项 PDF 变更拒绝均已通过。第 50、51 项分页检索均在 call 阶段失败，随后独立带记录复跑两项均通过。默认失败保留，待终态报告定位原始断言。[PDF 与分页诊断](v1-pdf-diagnostics-2026-11-29.md#r9-默认顺序阶段观察)
+
+## 2026-11-29 R10 锁定默认全量
+
+香港时间 23:52 从 `.mimosa/ra0` 的固定副本以本机权限启动受管 runner。使用默认清单与本轮独立输出槽 `.artifacts/full`。收集 **6,135 项**，含 R10 的两项新增 SAMR 用例。实际启动时的 874 项输入清单与封存摘要一致。R9 继续在原槽运行，终态分别归档。[R10 固定输入](v1-local-candidate-2026-11-29.md#r10-samr-条件响应修订)
+
+| 启动回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `bootstrap.json` | 3,191 | `0a2b36d7e607cb87a281b64d480fc83d35c632cbcdc500ccc83b6aaefefc6f92` |
+| `source-before.json` | 155,597 | `18a52bf53fd7d9df54bf441c8dc9ccd0c4ce46de927c66bd9d27882254efb55a` |
+| `nodeids.json` | 1,110,182 | `0622f03041f585d8120e4552aa4540f462717c22180fc4e3865e86251aa58c42` |
+
+11 月 30 日 00:04 香港时间，R10 默认序号 6–15 的调用阶段均记录失败，其余已结束用例通过。第 7–10 项的四种 PDF 变更拒绝包含在这批失败中。该轮仍按原顺序运行，等待各失败断言及终态计数。独立诊断保留默认前 10 项顺序，额外记录脱敏请求阶段和解析器回执。[PDF 诊断](v1-pdf-diagnostics-2026-11-29.md)
+
+## 2026-11-30 R11 锁定默认全量
+
+香港时间 01:01 从 `.mimosa/rb0` 固定副本启动默认全量，使用独立输出槽 `.artifacts/full`。收集 **6,135 项**，默认测试顺序与 R10 字节一致。实际启动时的 874 项受管清单和 11 份材料匹配封存输入。R9、R10 继续以各自的完整回执归档。[R11 固定输入](v1-local-candidate-2026-11-29.md#r11-执行副本目录与浏览器工装)
+
+| 启动回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `bootstrap.json` | 3,191 | `a033d19d150d5095fa43bdd9b8bd1f6c26f979b6fde7e85d6b928cc310a388e4` |
+| `source-before.json` | 155,597 | `e83d32b37939db3b3671c6ed5a4d35b3c923cbf8941fbca11d66dc6d2aa16030` |
+| `nodeids.json` | 1,110,182 | `0622f03041f585d8120e4552aa4540f462717c22180fc4e3865e86251aa58c42` |
+
+## 2026-11-30 三轮默认回归中断与 R11 续跑
+
+香港时间 01:32 核对三个旧槽并查询本机进程，未发现原 runner。三个槽均未写出 `result.json`、`test-reports.json`、`classification.json` 或 `source-after.json`。停止原因、进程退出码和运行期间源码首尾一致性没有终态证据。下表从 `progress.jsonl` 按用例归并 setup、call、teardown，前三列只统计已经写出 teardown 的主用例。未完成数为默认收集数减去这三列之和。
+
+01:35 只读核对 Windows 系统事件。系统于 01:27:04 启动，01:27:08 记录 Kernel-Power 41，01:27:29 记录 EventLog 6008，确认发生过非正常关机及重启。三个旧槽的最后写入均早于本次重启。系统事件无法确定各 runner 的精确停止时刻或关机根因。
+
+| 版本及原槽 | 通过 | 失败 | 跳过 | 未完成 | 最后进度（香港时间） |
+| --- | ---: | ---: | ---: | ---: | --- |
+| R9 `.mimosa/r9a/.artifacts/full/` | 4,076 | 12 | 61 | 1,984 | 01:17:15，第 4,149 项 teardown 已写出 |
+| R10 `.mimosa/ra0/.artifacts/full/` | 3,049 | 29 | 2 | 3,055 | 01:07:52，第 3,081 项只写出 setup |
+| R11 `.mimosa/rb0/.artifacts/full/` | 4 | 1 | 0 | 6,130 | 01:19:35，第 5 项 teardown 已写出 |
+
+| 版本 | `progress.jsonl` 字节数 | SHA-256 |
+| --- | ---: | --- |
+| R9 | 2,903,534 | `e708d24a2ab32f57db5e10a8fb22824320acd795ca28d18f403bfda9b109841a` |
+| R10 | 2,164,128 | `06ad90cb0cffece22ce42fbc2233b4d2ed7cc400505c0a1f41791d0dbd9726cb` |
+| R11 | 3,681 | `e48e5b31ae6082131d807054cbb68b9128246c78be8ded527e3ed6789301cf98` |
+
+R9 的分页检索第 50、51 项仍为失败。R10 的第 7–10 项仍记录为失败。R11 原槽第 5 项 `test_test_pdf_stream_freezes_original_and_rechecks_permission_at_terminal` 在 call 阶段失败，调用耗时 717.746 秒。中间进度没有保存这些默认失败的断言或业务响应。三个旧槽暂留原始进度，本机通过基线仍以 R8 的完整回执为准。[PDF 与分页独立诊断](v1-pdf-diagnostics-2026-11-29.md) · [R8 终态](#2026-11-29-r8-本机候选默认全量通过)
+
+01:33 按封存的 R11 输入启动新短槽 `.mimosa/rb0/.artifacts/r11b/`。启动前逐项核对 874 个受管源码文件和 11 份材料，候选 ZIP 及源码清单摘要与封存记录一致，三项已知历史缺件保持缺失。沿用项目受管守卫，执行 `--phase run --output-root .artifacts/r11b`，未传 `--targets`。新轮按独立回执验收。[R11 封存](v1-local-candidate-2026-11-29.md#r11-执行副本目录与浏览器工装)
+
+续跑实际收集 6,135 项，1,110,182 B 的 `nodeids.json` 与原 R11 逐字节一致，SHA-256 `0622f03041f585d8120e4552aa4540f462717c22180fc4e3865e86251aa58c42`。
+
+01:40 前六项均已通过。旧槽失败的第 5 项在同序续跑中通过，调用耗时为 56.268 秒。同期独立 R11 生产 Web 的 Edge、Chrome 无障碍扫描各通过 29 项，原轮失败依然按原槽保留。[Web 复验](wcag-core-flows-2026-11-20.md#r11-重启后生产-web-复验)
+
+### 中断时的脱敏失败与跳过位置
+
+工作区回归 runner 复用原终态记录的脱敏失败结构和跳过原因，将它们同时写入每条进度事件。失败包含仓库相对文件名、行号和异常类型，跳过原因仍由原白名单约束。在独立工装中执行 5 个合成 pytest 用例，覆盖通过、参数化失败、白名单跳过、未知跳过和子用例失败。验证了设计为失败的两条记录及两条跳过记录，核对进度和终态的断言位置相同，四份报告都没有保留合成的断言、输出、参数或跳过原文标记，写入错误为 0。
+
+工装 `result.json` 为 318 B，SHA-256 `2b0f4b314ddff465311448312f5e46335e27bc3341e47602842eafeee7097f34`。工装 `progress.jsonl` 为 3,965 B，SHA-256 `184002e090762946d9df0f9be27257c4d158cf9e39a7848c6aa42b04be2a6f43`。R11 续跑使用原封存 runner，工作区工装修订的默认全量仍待验。[回归 runner](../../../scripts/run_api_worker_regression.py)
+
+工作区修订后的 `scripts/run_api_worker_regression.py` 为 47,040 B，SHA-256 `d630005c9108f7ea8c49ea2fe68c98088b2b55e1a164aeea82236858570771bb`。归档后已核对并清理本轮工装槽，共 10,794 B。原三轮中断槽和 R11 续跑槽均保留。
+
+## 2026-11-30 固定 R11 默认续跑终态
+
+香港时间 01:33–04:06，固定 R11 从 `.mimosa/rb0` 执行完整默认清单，未指定 `--targets`。214 个模块的 6,135 个唯一用例全部结束并写出 teardown。终态为 **6,070 通过、4 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**，分类为 `raw_verdict_preserved`。369 个子用例通过。用例顺序与原 R11 字节一致，终态报告与收集编号逐项对齐。874 项受管源码首尾一致，11 份材料逐项符合封存摘要，只读备份状态未变。资源已关闭，宿主、启动器和受管子进程均已退出。报告错误、守卫意外拒绝、真实 Provider 和接收端调用均为 0。[R11 封存输入](v1-local-candidate-2026-11-29.md#r11-执行副本目录与浏览器工装)
+
+| 序号 | 失败用例 | 阶段、报告位置与原始观察 |
+| ---: | --- | --- |
+| 10 | `test_ai_original_text.py::test_test_pdf_changes_after_dispatch_reject_answer_and_retain_actual_usage` | call，`test_document_text.py:44`，`AssertionError`。PDF 索引在模型派发前返回 HTTP 503、`parser_timeout`，解析 8,859 ms，退出 125，已回收。 |
+| 11 | `test_ai_original_text.py::test_test_pdf_frozen_contract_rejects_rehashed_structural_damage` | call，`test_document_text.py:44`，`AssertionError`。损坏注入前的 PDF 索引返回 HTTP 503、`parser_cleanup_failed`，解析 11,797 ms，stdout 899 B，该请求回执当时未确认退出。整轮资源最终已关闭。 |
+| 3230 | `test_parser_runtime.py::test_clean_environment_isolated_imports_and_python_guard` | call，`parser_runtime.py:368`，报告异常类型 `Failure`。该行是监督器抛出 `ParserRunError` 的出口。进度和终态回执无本次底层错误码，触发原因待证。 |
+| 5587 | `test_vehicle_binary_ingestion.py::test_same_raw_new_mapping_keeps_facts_and_original_snapshot_provenance` | call，`test_vehicle_binary_ingestion.py:242`，`AssertionError`。只读核对合成 SQLite，首次车型请求解析 4,156 ms、退出 0 并回收。更换映射后的第二次请求已保存原件，解析执行为 `not_started`，业务码 `vehicle_source_fetch_failed`，底层异常待证。 |
+
+同序前 15 项的独立诊断全部通过，113 次解析均已回收。R11 默认终态保留上述四项失败。最初 Toyo 后默认轮次的第 8、9 项触发原因仍未知。本机通过基线仍为 R8，工程提交 `77eaa7045f0c2b59ec14c49912a4057bc87d0154` 的默认全量待验。[PDF 原始审计](v1-pdf-diagnostics-2026-11-29.md#r11-重启后默认顺序的原始审计) · [R8 终态](#2026-11-29-r8-本机候选默认全量通过)
+
+| 条件跳过来源 | 用例 | 数量 |
+| --- | --- | ---: |
+| 缺 Toyo 独立实际捕获 | 759 | 1 |
+| 缺 Round 38 只读备份 | 2498 | 1 |
+| 缺专业 Golden 显式私有 HTTP 实跑目录 | 3481–3490、3550–3569、3652–3675 | 54 |
+| 缺冻结 Dunlop 原件，原跳过描述按隐私规则略去 | 3677–3681 | 5 |
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,489 | `71c5f6e91027be5e29887d83d3ebcbbb5f9888bbc855ca278e732121ebee1c94` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `test-reports.json` | 3,252,805 | `99c75fcdad376948cb967c99f4daff273bb973cbe4d31f5c7d3368d83bf6926d` |
+| `source-before.json` | 155,597 | `e83d32b37939db3b3671c6ed5a4d35b3c923cbf8941fbca11d66dc6d2aa16030` |
+| `source-after.json` | 155,597 | `e83d32b37939db3b3671c6ed5a4d35b3c923cbf8941fbca11d66dc6d2aa16030` |
+| `nodeids.json` | 1,110,182 | `0622f03041f585d8120e4552aa4540f462717c22180fc4e3865e86251aa58c42` |
+| `subtest-reports.json` | 51,186 | `e716f8dee2048c4f56d2fdec6cb6d38a502a1bb7abff51fe77199bbe7d55c419` |
+| `progress.jsonl` | 4,297,472 | `c075e46586ddde96f0ede0cd4c7d39fec7e5b96aa0bc3ecef1e2641a2ec8a12d` |
+| `bootstrap.json` | 3,191 | `3b807f8897cbaa8b03d9786f00f61b099af2a7f96b7e97eff7b3fc552229a3b1` |
+| `collection-reports.json` | 57,137 | `ea645f209dc111b9035d77436209adbf94ddff26a9f58296c547c8093fcc5282` |
+| 启动器 `stdout.log` | 254 | `99d606ab853bf2e6d76759bd154950febdb2d060b09343c050e6e1f66a42b283` |
+
+归档并核对进程退出后，解除三个指向同一槽内的测试 junction。已清理固定 R11 新运行槽及启动器槽，共 214,058 个文件、13,163,481,799 B。固定源码副本、候选 ZIP、三份冻结 PDF 与三个旧中断槽保留。

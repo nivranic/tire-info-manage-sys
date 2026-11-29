@@ -1,5 +1,7 @@
 # 胎迹全局交接卡（长期视角）
 
+2026-11-29 R8 已通过本机候选验收。默认全量为 6,072 通过、0 失败、61 条件跳过、0 未完成，SU7 浏览器流程 8／8。接手版本、真人试点和正式发布以[当前接手入口](AGENT-HANDOFF-CURRENT.md)及[发布验收](assurance/v1-release-status.md)为准。本卡保留 2026-11-28 的全局快照。
+
 更新于2026-11-28晚，代码基线为本次交接提交（以 `git log -1` 为准）。用户要求"从长期、全局视角更新交接文档，然后给一份交接提示词"。本卡把2026-11-15以来的接续轮放回[原始规格](requirements/2026-09-26-tire-intelligence-original.md)的框架（12个模块、10项发布Gate、13项SLO、15项待确认决策），记录长期有效的用户裁定、系统性教训、风险债务和待用户裁决的事项。逐轮证据以[验收目录](assurance/evidence/)为准，[上一张汇总卡](AGENT-HANDOFF-2026-11-15-GOLDEN-PDF.md)保留当时的细节。晚补记：私有原件按冻结摘要恢复，默认全清单在776119f上通过（6047通过、0失败、67跳过）；随后关闭6项canary跳过，1bc6521全量6048通过、5失败、61跳过，5项失败隔离全通过属负载噪声；15项产品决策已按规格建议裁定，见[决策单](2026-11-28-v1-decision-sheet.md)。
 
 包含本卡的提交由下方第一条命令给出，是否已推送由`git status --short --branch`给出。`.artifacts`于2026-11-27被整体清空；官方车型PDF、R74论文PDF和2017论文PDF已于2026-11-28按冻结摘要恢复并登记禁删，旧卡引用的私有回执（各轮`publish.json`等）仍不存在，结果摘要保留在各验收文档中。
@@ -131,7 +133,7 @@ git status --short --branch
 1. **全量通过只能来自默认清单。** 显式`--targets`子集只作快速反馈，不得作为全量通过声明的依据；显式子集曾让16项潜伏失败多轮未被发现。
 2. **证据即跑即归档。** 每批运行结束立刻把通过数、失败数、跳过数、输入数和`result.json`摘要写进验收文档，然后删除槽目录。会话结束时仍在运行的批，结果按未归档处理。
 3. **改迁移、来源清单或监控队列时同步配套断言。** 登记表见[全清单回归验收](assurance/evidence/full-manifest-regression-2026-11-28.md)。
-4. **解析器预算对负载敏感。** 8秒墙钟预算包含排队、bundle拷贝和子进程启动，重负载必须串行执行；出现失败先做文件级隔离重跑再判回归。
+4. **解析器预算包含排队、bundle 拷贝和子进程启动。** 机器正常响应时可并行工作。时序类失败取原始日志并做隔离复跑，保留整轮真实结果。
 5. **QA工装放进仓库。** 需要反复使用的验收工装应放在`scripts/`下并参数化路径；放在`.artifacts`的工装会随清理丢失。
 6. **私有原件缺失时先报告再处理。** 不要为了让测试通过而放宽对原件的硬性要求，也不要在没有原件的情况下声明相关验收通过。
 
@@ -154,7 +156,7 @@ git status --short --branch
 
 `.artifacts`清空后，API虚拟环境、parser bundle缓存、Web生产构建、桌面Rust构建目录和Android APK输出仍在磁盘上，但前端或原生代码有改动后都要重建。Gradle发行包缓存已清空，种子化做法见[Android验收](assurance/evidence/android-instrumentation-2026-11-15.md)。
 
-受管回归在仓库根目录运行，槽名要短（Windows路径长度上限），机器要独占，用分离进程启动：
+受管回归在仓库根目录运行，使用新的短槽名（Windows 路径长度上限）并固定输入：
 
 ```powershell
 apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/<短槽名>
@@ -177,9 +179,9 @@ Native宿主E2E、跨设备E2E和WCAG审计的工装已丢失，需要按[Native
 
 材料缺失时对应用例多数条件跳过，摘要不符时失败；官方车型PDF原件在采用路径上缺失即失败或报错。
 
-## 剩余执行事项（已无产品决策待裁定）
+## 2026-11-28 待执行事项快照
 
-1. 洁净全量复跑：安静机器上约 3.3 小时，预期 6053 通过、0 失败、61 跳过。
+1. 洁净全量复跑使用新槽和固定测试输入。历史预期为 6053 通过、0 失败、61 跳过，后续回执见当前接手入口。
 2. 按“先 WCAG、再 Native／跨设备”固化三套 QA 工装并重新验证。
 3. 12 模块余项与 Toyo HL（领域级尺寸支持）排期。
 4. 外部条件：真实 OpenAI Responses 与 EPREL 凭据、macOS／Linux／iOS 硬件、生产部署、长周期监控、真人 Golden、WCAG 人工项。
@@ -188,10 +190,10 @@ Native宿主E2E、跨设备E2E和WCAG审计的工装已丢失，需要按[Native
 ## 接手后的顺序
 
 1. 用上方命令核对仓库与远端，阅读本卡、原始规格、决策单、全清单验收与待验登记。
-2. 在安静机器上洁净重跑默认全清单，结果即跑即归档，然后删除槽目录；目标 6053／0／61，不得用显式子集代替。
-3. 按“先 WCAG、再 Native／跨设备”固化 QA 工装并重新验证。
-4. 推进 12 模块余项与 Toyo HL（领域级尺寸支持）。
-5. 外部条件到位后推进真人 Golden、真实模型、EPREL、平台矩阵、长周期监控、部署恢复与 SLO。
+2. 按当前接手入口核对 R8 的源码、材料、默认全量和 SU7 回执。新的全量批使用默认清单，归档回执后删除本轮槽目录。
+3. 按真人 Golden 复核包推进独立复核和首发来源许可，并复用已经固化的 WCAG、Windows 与 Web、Android 模拟器与 Web 工装。
+4. 按发布验收表补正式平台、长周期监控、部署权限、恢复与 SLO。OpenAI 和 EPREL 凭据可用后补真实调用。
+5. 依照当前接手入口的证据记录推进仍可独立完成的模块工作。
 6. 原件再次缺失时先报告并按冻结摘要恢复，不要放宽断言或改动受保护路径。
 
 ## 可复制接手提示词
@@ -199,14 +201,14 @@ Native宿主E2E、跨设备E2E和WCAG审计的工装已丢失，需要按[Native
 ```text
 接手胎迹 V1，直接开始，不需要用户再发开始指令。
 
-先读：docs/AGENT-HANDOFF-CURRENT.md、docs/AGENT-HANDOFF-2026-11-28-GLOBAL.md、docs/plans/2026-11-28-v1-decision-sheet.md、docs/assurance/evidence/full-manifest-regression-2026-11-28.md、docs/assurance/evidence/pending-and-next-2026-11-28.md、原始规格 docs/requirements/2026-09-26-tire-intelligence-original.md，再用交接卡里的命令核对 HEAD、origin/main 和工作区。
+先读 docs/AGENT-HANDOFF-CURRENT.md、docs/assurance/v1-release-status.md、docs/assurance/evidence/v1-local-candidate-2026-11-29.md、docs/assurance/evidence/v1-human-golden-review-2026-11-29.md、docs/assurance/evidence/full-manifest-regression-2026-11-28.md、决策单与原始规格。再用交接卡里的命令核对 HEAD、origin/main 和工作区。
 
-当前状态：12 个模块均有实现和本机工程证据，主要使用合成材料和合成 Provider；10 项发布 Gate 仍无发布级证据。私有原件已按冻结摘要恢复官方车型 PDF、R74 PDF、2017 论文 PDF，并在 AGENTS.md 登记禁删清单；Dunlop 规范原件与 R74 两份 JSON 回执不可恢复。默认清单基线为 776119f 的 6047 通过／0 失败／67 跳过；1bc6521 含 6 项新 canary 时为 6048／5／61，5 项失败隔离复跑全通过，属机器非独占的负载噪声，不能当作新材料下的整体通过。15 项产品决策已按决策单建议全部采纳。
+R8 本机候选已通过。Git 基线 1f737b6 与 R8 ZIP 中的 57 项覆盖文件共同构成候选。默认清单 6072 通过、0 失败、61 条件跳过、0 未完成，同版本 SU7 浏览器流程 8／8。R6、R7 及初始 PDF 失败保留原回执。首批真实 Golden 已登记 6 组，真人复核仍为 0／6。已采纳的 15 项产品决策继续适用。
 
-第一件事：在安静机器上洁净重跑默认清单（约 3.3 小时）：
+先核对当前接手入口的全量验收。需要采集新全量证据时使用默认清单（约 3.3 小时）：
 apps/api/.venv/Scripts/python.exe -X utf8 -B scripts/run_api_worker_regression.py --phase run --output-root .artifacts/<短槽名>
-把通过／失败／跳过、result.json 摘要写进验收文档后删除槽目录；不得用显式子集代替全量。
-然后按“先 WCAG、再 Native／跨设备”固化 QA 工装并重验；之后推进 12 模块余项与 Toyo HL（官方新增 12 条 HL 规格，领域 parse_size 需支持）。
+按验收页记录通过、失败、跳过、未完成和 result.json 摘要，再删除自产槽目录。全量证据来自默认清单。
+接续独立真人复核、首发来源许可及正式发布取证。Toyo HL 已有专项回执。后续客户端变更先验 WCAG，再验原生端与跨设备流程。
 
 硬约束：未经用户当次明确允许只用模拟器，不做真机操作（当前连接的物理设备不要安装或操作）；新分支、worktree、代理须当次授权；PowerShell 用 7；真实 AI 用 OpenAI Responses API，EPREL 无 Key 时推进独立工作；产物卫生按 AGENTS.md，只删自己产生的目录，交付写产物一行；推送前审查 origin/main..HEAD；个人路径、设备序列号和账号不写进仓库文件。.artifacts 禁删清单见 AGENTS.md，canary 与 pirelli 捕获清理后相关用例会回到条件跳过。
 

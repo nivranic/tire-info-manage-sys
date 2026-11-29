@@ -1,6 +1,6 @@
 # 胎迹 · 轮胎情报工作台
 
-当前接手先读[Agent接手入口](docs/AGENT-HANDOFF-CURRENT.md)和[全局交接卡](docs/AGENT-HANDOFF-2026-11-28-GLOBAL.md)。`.artifacts`已于2026-11-27被整体清空，历史回执、私有原件和QA工装不在磁盘上；测试硬性依赖其中的官方车型PDF原件，因此默认全清单（214个文件、6114项）在HEAD上目前不通过，此前各轮的"243项"等数字来自显式模块子集。12个模块均有实现和本机工程证据，10项发布Gate均未取得发布级证据，真人Golden、真实AI、平台矩阵和生产SLO继续待外部条件。[全清单回归验收](docs/assurance/evidence/full-manifest-regression-2026-11-28.md)
+R8 已通过本机候选验收，默认全量为 6,072 通过、0 失败、61 条件跳过、0 未完成。其后有来源、解析和客户端修订，当前源码的默认全量与正式 V1 仍待验。三份冻结 PDF 已恢复，QA 工装已纳入仓库。接手从[当前入口](docs/AGENT-HANDOFF-CURRENT.md)、[全局交接](docs/AGENT-HANDOFF-2026-11-30-GLOBAL.md)和[发布验收](docs/assurance/v1-release-status.md)开始。
 
 2026-11-15个人资料阶段见[个人资料交接卡](docs/AGENT-HANDOFF-2026-11-15-PERSONAL-RECORDS.md)和[阶段验收](docs/assurance/evidence/personal-records-2026-11-15.md)。个人Garage与保存比较已覆盖账户归属、读写及离线导出，Web换号会清除旧私人状态。API269项、生产浏览器13项、非拥有者PG／TLS8项通过，旧共享资料归创建者的agent决策及Native待验边界已记录。
 
