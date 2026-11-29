@@ -28,7 +28,9 @@ export function normalizeFilterText(value: unknown): string {
 }
 export function canonicalDeviceSize(value: unknown): string {
   if (typeof value !== "string") return invalid();
-  const compact = pythonWhitespace(value.toUpperCase()).replaceAll(" ", ""), chars = Array.from(compact);
+  const compact = pythonWhitespace(value.toUpperCase()).replaceAll(" ", "");
+  const prefix = compact.startsWith("HL") ? "HL" : "";
+  const chars = Array.from(compact.slice(prefix.length));
   const digit = (char: string | undefined) => char === undefined ? undefined : decimalMap[String(char.codePointAt(0))];
   if (chars.length < 9 || chars[3] !== "/" || [0, 1, 2, 4, 5].some(i => digit(chars[i]) === undefined)) return invalid();
   let rimStart = 7, construction = "R"; if (chars[6] === "Z" && chars[7] === "R") { construction = "ZR"; rimStart = 8; } else if (chars[6] !== "R") return invalid();
@@ -36,7 +38,7 @@ export function canonicalDeviceSize(value: unknown): string {
   const width = digit(chars[0])! * 100 + digit(chars[1])! * 10 + digit(chars[2])!, aspect = digit(chars[4])! * 10 + digit(chars[5])!;
   const rim = digit(chars[rimStart])! * 10 + digit(chars[rimStart + 1])! + (chars.length === rimStart + 4 ? .5 : 0);
   if (width < 100 || width > 455 || aspect < 20 || aspect > 95 || rim < 10 || rim > 30) return invalid();
-  return `${width}/${aspect}${construction}${chars.slice(rimStart).join("")}`;
+  return `${prefix}${width}/${aspect}${construction}${chars.slice(rimStart).join("")}`;
 }
 export function normalizeFilterNumber(value: unknown): ExactJsonNumber {
   if (typeof value === "number") { if (!Number.isFinite(value)) return invalid(); value = new ExactJsonNumber(String(value)); }
@@ -98,7 +100,9 @@ export function readDeviceTireField(row: unknown, field: string): { status: Devi
       if (!value.length) return { status: "unknown", value: null };
       return { status: "known", value: value.map(normalizeFilterText) };
     }
-    return { status: "known", value: normalizedValue(field, value) };
+    const normalized = normalizedValue(field, value);
+    if (field === "size" && typeof normalized === "string" && normalized.startsWith("HL")) return { status: "invalid", value: null };
+    return { status: "known", value: normalized };
   } catch { return { status: "invalid", value: null }; }
 }
 function rational(value: ExactJsonNumber): [bigint, bigint] {
@@ -110,7 +114,15 @@ function rational(value: ExactJsonNumber): [bigint, bigint] {
 }
 function compareNumbers(a: ExactJsonNumber, b: ExactJsonNumber): number { const [an, ad] = rational(a), [bn, bd] = rational(b), delta = an * bd - bn * ad; return delta < 0n ? -1 : delta > 0n ? 1 : 0; }
 export function deviceConditionMatches(row: unknown, condition: TireFilter): boolean | null {
-  const { status, value } = readDeviceTireField(row, condition.field); if (status === "invalid" || status === "conflict") return null;
+  const { status, value } = readDeviceTireField(row, condition.field);
+  if (condition.field === "size" && condition.op === "eq" && typeof condition.value === "string" && condition.value.startsWith("HL")) {
+    const geometry = status === "known" ? value === condition.value.slice(2) : null;
+    if (geometry === false) return false;
+    const highLoad = readDeviceTireField(row, "hl");
+    if (highLoad.status !== "known") return null;
+    return highLoad.value === true ? geometry : false;
+  }
+  if (status === "invalid" || status === "conflict") return null;
   if (condition.op === "is_known") return status === "known"; if (condition.op === "is_unknown") return status === "unknown"; if (status !== "known") return null;
   if (condition.field === "technology_features") return (value as string[]).includes(condition.value as string);
   if (value instanceof ExactJsonNumber) { const cmp = compareNumbers(value, normalizeFilterNumber(condition.value)); return condition.op === "eq" ? cmp === 0 : condition.op === "gte" ? cmp >= 0 : cmp <= 0; }

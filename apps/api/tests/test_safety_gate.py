@@ -76,6 +76,8 @@ def test_publication_calendar_is_separate_from_native_report_identity():
     lambda body: body.replace('<order>1</order>', '<order>2</order>'),
     lambda body: body.replace('alertDetail/900001', 'alertDetail/0'),
     lambda body: body.replace('<barcode />', ''),
+    lambda body: body.replace('<publicationDate>12-05-2026</publicationDate>', ''),
+    lambda body: body.replace('<publicationDate>12-05-2026</publicationDate>', '<publicationDate>31-02-2026</publicationDate>'),
     lambda body: body.replace('<report_week>19</report_week>', '<report_week>20</report_week>'),
     lambda body: body.replace('notification/image/900001', 'notification/image/../900001'),
     lambda body: body.replace('</notifications>', '<newField>drift</newField></notifications>'),

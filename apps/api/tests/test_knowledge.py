@@ -160,6 +160,23 @@ def test_aliases_r_zr_entities_and_filter_before_limit(setup):
     assert search(client, 'PS4S', {'model': 'Different Tire'}).json()['total'] == 0
 
 
+def test_history_hl_size_requires_explicit_load_designation(setup):
+    client, _, database = setup
+    seed(database, [
+        {**VARIANT, 'size': '265/40ZR20', 'hl': True, 'manufacturer_product_code': 'CODE-HL'},
+        {**VARIANT, 'size': '265/40R20', 'hl': False, 'manufacturer_product_code': 'CODE-SL'},
+        {**VARIANT, 'size': '265/40R20', 'hl': None, 'manufacturer_product_code': 'CODE-UNKNOWN'},
+        {**VARIANT, 'size': '255/40R20', 'hl': True, 'manufacturer_product_code': 'CODE-OTHER'},
+    ])
+
+    assert search(client, filters={'kind': 'tire', 'size': '265/40R20'}).json()['total'] == 3
+    for response in (search(client, filters={'kind': 'tire', 'size': 'hl 265/40R20'}),
+                     search(client, 'HL265/40ZR20')):
+        assert response.status_code == 200
+        item, = response.json()['items']
+        assert item['label'].endswith('CODE-HL')
+
+
 def test_formal_head_membership_304_and_no_payload_reread(setup):
     client, _, database = setup
     at = utcnow()

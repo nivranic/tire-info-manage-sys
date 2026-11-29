@@ -3,10 +3,8 @@
 Untrusted source content is JSON-framed data. This is process fault isolation;
 the child retains OS-user filesystem rights and has no kernel network sandbox.
 """
-import asyncio
 import base64
 import hashlib
-import importlib.metadata
 import json
 import math
 import os
@@ -225,12 +223,12 @@ def _run_sync(request, descriptor, cancelled, execution):
             try:
                 package_root = Path(directory) / 'package' / 'tire_api'
                 if execution['sealed']:
-                    source_root = bundles.verify_bundle(request['manifest'], checkpoint=check_budget)['package_root']
+                    bundles.verify_bundle(request['manifest'], checkpoint=check_budget, execution_copy_to=package_root)
                 else:
                     source_root = execution['source_root']
-                _check_preparation_budget(cancelled, deadline)
-                bundles.copy_verified(source_root, request['manifest'], package_root,
-                                      source=not execution['sealed'], checkpoint=check_budget)
+                    _check_preparation_budget(cancelled, deadline)
+                    bundles.copy_verified(source_root, request['manifest'], package_root,
+                                          source=True, checkpoint=check_budget)
                 _check_preparation_budget(cancelled, deadline)
                 command = [*_command(), '--execution-root', str(package_root.parent)]
                 environment = _environment(directory)
@@ -409,6 +407,8 @@ async def parse_isolated(source_id, body, query, parser_version, parser_digest, 
                'manifest': manifest, 'bundle_id': manifest['bundle_id'], 'execution_digest': descriptor['execution_digest'],
                'deployment_revision': deployment_revision}
     request['input_hash'] = input_hash(request, body)
+    import asyncio
+
     cancelled = threading.Event()
     execution = {'sealed': bundle_manifest is not None, 'source_root': _ROOT}
     task = asyncio.create_task(asyncio.to_thread(_run_sync, request, descriptor, cancelled, execution))

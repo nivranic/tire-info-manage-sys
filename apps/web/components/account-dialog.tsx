@@ -167,6 +167,7 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
   const auth = useWorkbenchAuth();
   const toast = useToast();
   const dialog = useRef<HTMLDialogElement>(null);
+  const submitFocus = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -181,6 +182,17 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
     return () => { node?.close(); if (focus?.isConnected) focus.focus({ preventScroll: true }); };
   }, []);
 
+  useEffect(() => {
+    if (busy || !submitFocus.current) return;
+    const target = submitFocus.current;
+    submitFocus.current = null;
+    const active = document.activeElement;
+    if (error && dialog.current?.open && dialog.current.contains(target) &&
+        (active === document.body || active === dialog.current)) {
+      target.focus();
+    }
+  }, [busy, error]);
+
   function switchMode(next: "login" | "register") {
     if (busy || mode === next) return;
     setMode(next); setError("");
@@ -189,6 +201,8 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const active = document.activeElement;
+    submitFocus.current = active instanceof HTMLElement && dialog.current?.contains(active) ? active : null;
     setBusy(true); setError("");
     try {
       const result = mode === "login"

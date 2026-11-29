@@ -18,7 +18,6 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from ..domain import digest, parse_size
-from ..captures import CaptureWriteError, parser_failure_reason
 from ..parser_runtime import ParserRunError, current_parser, parse_isolated
 from .robots import RobotsPolicy
 from .transport import SafeHttpClient, SourceAccessError, USER_AGENT
@@ -175,6 +174,8 @@ def parse_config(body: str, vehicle_id: str = CURRENT_ID) -> dict:
 
 async def fetch(vehicle_id: str, *, on_observation: Callable[[dict], None] | None = None,
                 parser_selection: dict | None = None) -> dict:
+    from ..captures import CaptureWriteError, parser_failure_reason
+
     global _last_fetch, _busy, _robots
     if vehicle_id != CURRENT_ID:
         return {"status": "unavailable", "reason": "vehicle_generation_not_verified"}

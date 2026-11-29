@@ -36,7 +36,7 @@ test("full basic conditions AND advanced filters count all historical observatio
   assert.deepEqual(criteria.canonicalDeviceQuery("tire", { model: "MICHELIN PSEV" }), { model: "Pilot Sport EV" });
 });
 test("basic TireQuery raw size boundary matches the separate actual Python oracle", async () => {
-  const fixture = JSON.parse(await readFile(new URL("../.artifacts/query-fallback49/basic-query-reference-a.json", import.meta.url), "utf8"));
+  const fixture = JSON.parse(await readFile(new URL("../apps/desktop/src-tauri/src/offline/test-fixtures/query-fallback49/basic-query-reference.json", import.meta.url), "utf8"));
   for (const [index, vector] of fixture.cases.entries()) {
     const query = criteria.canonicalDeviceQuery("tire", vector.draft_query);
     assert.deepEqual(query, vector.canonical_query, `${index} canonical query`);
@@ -45,4 +45,23 @@ test("basic TireQuery raw size boundary matches the separate actual Python oracl
     assert.equal(criteria.selectDeviceTires([vector.row], [], { ...query, model: "Other" }).matches[0], vector.basic_with_false_model, `${index} false model`);
   }
   assert.equal(fixture.cases.length, 9);
+});
+test("HL size uses separate authoritative evidence in basic and advanced matching", () => {
+  const query = criteria.canonicalDeviceQuery("tire", { size: "h l 245 / 35 zr 20" });
+  const filters = criteria.canonicalDeviceFilters([{ field: "size", op: "eq", value: "ＨＬ２４５／３５ＺＲ２０" }]);
+  assert.deepEqual(query, { size: "HL245/35ZR20" });
+  assert.deepEqual(filters, [{ field: "size", op: "eq", value: "HL245/35ZR20" }]);
+  assert.equal(criteria.canonicalDeviceQuery("tire", { size: "hl ٢٤٥/٣٥r٢٠.5" }).size, "HL245/35R٢٠.5");
+  const size = "245/35ZR20";
+  const rows = [
+    { size, hl: true }, { size, hl: false }, { size }, { size, hl: "true" },
+    { size, hl: true, facts: { source_field_conflicts: [{ field: "identity.hl" }] } },
+    { size: "245/35R20" }, { hl: false }, { size: "HL" + size, hl: true },
+    { size, facts: { hl: true } },
+  ];
+  const expected = [true, false, null, null, null, false, false, null, null];
+  assert.deepEqual(criteria.selectDeviceTires(rows, [], query).matches, expected);
+  assert.deepEqual(criteria.selectDeviceTires(rows, filters).matches, expected);
+  assert.deepEqual(criteria.selectDeviceTires(rows, [], { size }).matches, [true, true, true, true, true, false, null, null, true]);
+  assert.equal(criteria.deviceConditionMatches(rows[7], { field: "size", op: "is_known" }), null);
 });

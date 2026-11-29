@@ -73,7 +73,6 @@ public final class TireNativePlugin extends Plugin {
             catch(Exception ignored) { /* Storage remains usable when OS scheduling is unavailable. */ }
         });
     }
-    private String baseUrl() { return BuildConfig.DEBUG ? "http://127.0.0.1:" + BuildConfig.API_PORT : ""; }
     private void guard() throws NativeFailure {
         if (destroyed) throw new NativeFailure("API_CLIENT_UNAVAILABLE");
         if (!(getActivity() instanceof MainActivity) || !((MainActivity) getActivity()).isTrustedDocument()) throw new NativeFailure("IPC_ORIGIN_DENIED");
@@ -308,8 +307,9 @@ public final class TireNativePlugin extends Plugin {
             try {
             String error = initializationError;
             if (http != null) { try { http.recover(); } catch (NativeFailure failure) { error = failure.code; } if (error == null) error = http.session.error(); }
-            JSObject result = new JSObject(); result.put("api_base_url", baseUrl()); result.put("session_persistent", error == null); result.put("session_store", "android_keystore");
-            result.put("version", BuildConfig.VERSION_NAME); result.put("platform", "android"); result.put("mode", BuildConfig.DEBUG ? "debug-local" : "release-unconfigured");
+            String mode = BuildConfig.DEBUG ? "debug-local" : (runtime.apiOrigin.isEmpty() ? "release-unconfigured" : "release-https");
+            JSObject result = new JSObject(); result.put("api_base_url", runtime.apiOrigin); result.put("session_persistent", error == null); result.put("session_store", "android_keystore");
+            result.put("version", BuildConfig.VERSION_NAME); result.put("platform", "android"); result.put("mode", mode);
             if (error != null) result.put("error", error); call.resolve(result);
             } finally { if (transition != null) transition.close(); }
         }, () -> { if (transition != null) transition.close(); });

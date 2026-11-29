@@ -182,7 +182,7 @@ export default function SafetyGatePanel({ sessionReady, onAnalyze }: { sessionRe
       {filtered.slice(shownPage * 10, (shownPage + 1) * 10).map(alert => <article className="recall-product" key={alert.alert_id}>
         <h4>{alert.case_number} · {alert.fields.brand ?? "品牌未知"}</h4>
         <p>{alert.fields.product ?? "产品类型未知"} · {alert.fields.name ?? "型号未知"}</p>
-        <p>告警发布日期 {alert.published_date} · 适用性待核对</p>
+        <p>告警发布日期 {alert.published_date ?? "来源未标明"} · 适用性待核对</p>
         <DataTree label="官方风险原文" value={alert.fields.danger} />
         <DataTree label="官方措施原文" value={alert.fields.measures} />
         <DataTree label="完整官方字段与图片来源地址" value={{ ...alert.fields, pictures: alert.pictures }} />

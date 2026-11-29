@@ -86,9 +86,35 @@ def test_toyo_sl_is_explicit_but_missing_load_id_remains_unknown():
     assert "gtin" not in row["facts"] and "utqg_treadwear" not in row["facts"]
 
 
+def test_toyo_hl_size_queries_preserve_distinct_skus_and_evidence():
+    body = toyo_body([
+        toyo_row(pattern_id="PXAS", tire_size="265/40ZR20"),
+        toyo_row(pattern_id="PXAS", product_code="999002", tire_size="HL265/40R20"),
+        toyo_row(pattern_id="PXAS", product_code="999003", tire_size="HL255/40R20",
+                 load_range_pr=None, rd_xl=None),
+    ])
+    model = {"model": "Toyo Proxes Sport A/S"}
+    regular, high_load = toyo.parse_html(body, {**model, "size": "265/40R20"})
+    assert (regular["manufacturer_product_code"], regular["size"], regular["hl"], regular["xl"]) == (
+        "999001", "265/40ZR20", None, True)
+    assert "hl" not in regular["facts"]["evidence_spans"]
+    assert (high_load["manufacturer_product_code"], high_load["size"], high_load["hl"], high_load["xl"]) == (
+        "999002", "265/40R20", True, True)
+    assert high_load["facts"]["evidence_spans"]["hl"] == "$.data.tires[1].tire_size"
+    assert high_load["facts"]["evidence_spans"]["xl"] == "$.data.tires[1].load_range_pr"
+    assert VariantInput.model_validate(high_load).identity()["hl"] is True
+    assert toyo.parse_html(body, {**model, "size": "hl 265/40 zr20"}) == [high_load]
+    assert toyo.parse_html(body, {**model, "size": "HL 225/45R18"}) == []
+    assert toyo.parse_html(body, {**model, "size": "HLHL265/40R20"}) == []
+    unknown_xl, = toyo.parse_html(body, {**model, "size": "HL255/40R20"})
+    assert unknown_xl["hl"] is True and unknown_xl["xl"] is None
+    assert "xl" not in unknown_xl["facts"]["evidence_spans"]
+
+
 @pytest.mark.parametrize("changes", [
     {"product_code": None}, {"product_code": "12/3"}, {"pattern_id": "UNKNOWN"},
-    {"tire_size": "265/40??20"}, {"load_index_ss": "104FAST"}, {"load_range_pr": "standard"},
+    {"tire_size": "265/40??20"}, {"tire_size": "HL265/40??20"},
+    {"load_index_ss": "104FAST"}, {"load_range_pr": "standard"},
     {"rd_xl": "SL"}, {"utqg": "AA A"}, {"utqg": "240 ZZ A"}, {"ean": 123},
     {"weight__lbs__": "NaN"}, {"weight__lbs__": True}, {"for_sale": "true"},
 ])
@@ -229,7 +255,7 @@ def test_committed_hankook_real_same_size_runflat_pair():
 
 @pytest.mark.parametrize("module,name,model,count", [
     (toyo, "toyo-proxes-sport-specs.json", "Proxes Sport", 9),
-    (toyo, "toyo-proxes-sport-as-specs.json", "Proxes Sport A/S", 77),
+    (toyo, "toyo-proxes-sport-as-specs.json", "Proxes Sport A/S", 87),
     (hankook, "hankook-ventus-s1-evo3.html", "Ventus S1 evo3", 25),
     (hankook, "hankook-ventus-s1-evo3-suv.html", "Ventus S1 evo3 SUV", 18),
     (hankook, "hankook-ventus-s1-evo3-ev.html", "Ventus S1 evo3 EV", 8),
@@ -243,3 +269,14 @@ def test_saved_real_response_replay_when_present(module, name, model, count):
     for variant in variants:
         VariantInput.model_validate(variant)
         assert variant["facts"]["evidence_spans"]
+    if module is toyo and model == "Proxes Sport A/S":
+        assert sum(row["hl"] is True for row in variants) == 12
+        for index, row in enumerate(variants):
+            assert not row["size"].startswith("HL")
+            spans = row["facts"]["evidence_spans"]
+            if row["hl"] is True:
+                assert row["xl"] is True
+                assert spans["hl"] == f"$.data.tires[{index}].tire_size"
+                assert spans["xl"] == f"$.data.tires[{index}].load_range_pr"
+            else:
+                assert row["hl"] is None and "hl" not in spans

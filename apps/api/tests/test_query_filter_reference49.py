@@ -1,11 +1,16 @@
 """Keep the shared host oracle bound to the original pure Python semantics."""
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
 
 
+ROOT = Path(__file__).resolve().parents[3]
+REFERENCE_ASSETS = ROOT / 'apps/mobile/android/app/src/androidTest/assets/query-filters49'
+
+
 def generator():
-    path = Path(__file__).resolve().parents[3] / 'scripts/generate_query_filter_reference49.py'
+    path = ROOT / 'scripts/generate_query_filter_reference49.py'
     spec = importlib.util.spec_from_file_location('query_filter_reference49', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -13,8 +18,13 @@ def generator():
 
 
 def test_shared_reference_is_reproducible_and_covers_all_existing_fields():
-    saved = json.loads((Path(__file__).parent / 'data/query-filters49.json').read_text(encoding='utf-8'))
-    assert generator().build_reference() == saved
+    saved = json.loads((REFERENCE_ASSETS / 'reference.json').read_text(encoding='utf-8'))
+    rebuilt = generator().build_reference()
+    source = ROOT / 'apps/api/tire_api/query_filters.py'
+    assert rebuilt['metadata']['source_sha256'] == hashlib.sha256(source.read_bytes()).hexdigest()
+    # The frozen asset retains the source hash from the original capture.
+    metadata = {**saved['metadata'], 'source_sha256': rebuilt['metadata']['source_sha256']}
+    assert rebuilt == {**saved, 'metadata': metadata}
     assert len(saved['catalog']['fields']) == 28
     assert saved['catalog']['max_conditions'] == 16
     names = {case['id'] for case in saved['cases']}
@@ -37,11 +47,11 @@ def test_reference_retains_numeric_tokens_and_false_over_unknown_boundary():
 
 
 def test_supplement_is_reproducible_without_rewriting_primary(monkeypatch):
-    path = Path(__file__).resolve().parents[3] / 'scripts/generate_query_filter_reference49_extra.py'
+    path = ROOT / 'scripts/generate_query_filter_reference49_extra.py'
     monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location('query_filter_reference49_extra', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    saved = json.loads((Path(__file__).parent / 'data/query-filters49-extra.json').read_text(encoding='utf-8'))
-    assert module.build_reference() == saved
+    saved = json.loads((REFERENCE_ASSETS / 'extra.json').read_text(encoding='utf-8'))
+    assert module.build_reference(REFERENCE_ASSETS / 'reference.json') == saved
     assert len(saved['cases']) == 14

@@ -187,18 +187,21 @@ function MobileApp() {
   }, []);
 
   function closeSettings() { setConfirmReset(false); setSettingsOpen(false); }
+  const debugLocal = status?.mode === "debug-local";
+  const connectionLabel = debugLocal ? "Android · 本机调试通道"
+    : status?.mode === "release-https" ? "Android · HTTPS 服务" : "正式移动端服务尚未配置";
 
   return <div className="mobile-native-root">
-    <header className="mobile-connection-bar" aria-label="移动端连接状态"><span className={`mobile-connection ${phase}`} role="status"><i />{phase === "ready" ? "本机调试已连接" : phase === "connecting" ? "正在检查安全连接…" : "连接未就绪"}</span><ThemePreferenceControl /><OfflineLibraryEntry platform={platform} onlineEnabled={phase === "ready"} /><MobileDeviceAiEntry plugin={native} online={phase === "ready"} platform={platform} /><button type="button" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">连接与会话</button></header>
+    <header className="mobile-connection-bar" aria-label="移动端连接状态"><span className={`mobile-connection ${phase}`} role="status"><i />{phase === "ready" ? (debugLocal ? "本机调试已连接" : "HTTPS 服务已连接") : phase === "connecting" ? "正在检查安全连接…" : "连接未就绪"}</span><ThemePreferenceControl /><OfflineLibraryEntry platform={platform} onlineEnabled={phase === "ready"} /><MobileDeviceAiEntry plugin={native} online={phase === "ready"} platform={platform} /><button type="button" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">连接与会话</button></header>
     {linkError ? <div className="mobile-link-error" role="alert"><span>{linkError}</span><button type="button" onClick={() => setLinkError("")}>关闭</button></div> : null}
     {mounted ? <div ref={workbenchRef} className="mobile-workbench" aria-hidden={phase !== "ready"} inert={phase !== "ready"}><Workbench key={workspaceEpoch} platform={platform} pwa={false} /></div> : null}
-    {phase !== "ready" ? <main className="mobile-connect-screen"><section aria-labelledby="mobile-connect-title"><span className="eyebrow">LOCAL RESEARCH WORKSPACE</span><h1 id="mobile-connect-title">{phase === "connecting" ? "正在准备移动工作台" : "移动工作台尚未连接"}</h1><p>{mounted ? "当前操作内容已保留，恢复安全连接后可继续核对。不会自动重试写入操作。" : "在移动端核对同一套轮胎参数、来源和历史证据。连接本机调试通道后进入工作台。"}</p>
+    {phase !== "ready" ? <main className="mobile-connect-screen"><section aria-labelledby="mobile-connect-title"><span className="eyebrow">LOCAL RESEARCH WORKSPACE</span><h1 id="mobile-connect-title">{phase === "connecting" ? "正在准备移动工作台" : "移动工作台尚未连接"}</h1><p>{mounted ? "当前操作内容已保留，恢复安全连接后可继续核对。不会自动重试写入操作。" : "连接 API 服务后，可在移动端核对轮胎参数、来源和历史证据。"}</p>
       {error ? <p className="mobile-connect-error" role="alert">{error.message}</p> : <p role="status">正在检查原生通道与安全会话…</p>}
       {phase === "failed" ? <button className="mobile-primary" type="button" disabled={checking} onClick={() => void checkConnection()}>重新检查连接</button> : null}
-      <p className="mobile-connect-note">本轮只支持 Android 调试包通过 ADB 本机通道连接；API 服务须另行启动。正式移动端服务与 iOS 尚未交付。此前明确保存到本应用的资料可从“设备离线资料库”独立查看。</p></section></main> : null}
+      <p className="mobile-connect-note">{debugLocal ? "调试包通过 ADB reverse 连接开发机 API。" : "正式包连接构建时指定的 HTTPS 服务。"}此前明确保存到本应用的资料可从“设备离线资料库”独立查看。</p></section></main> : null}
     <dialog ref={settingsRef} className="mobile-settings-dialog" aria-labelledby="mobile-settings-title" onCancel={event => { event.preventDefault(); closeSettings(); }}>
       <header><h2 id="mobile-settings-title">连接与安全会话</h2><button type="button" onClick={closeSettings}>关闭</button></header>
-      <div className="mobile-settings-content"><p><strong>{status?.mode === "release-unconfigured" ? "正式移动端服务尚未配置" : "Android · 本机调试通道"}</strong></p><p>会话通过 Android Keystore 保护，独立于浏览器和桌面端。安全存储不可用时停止连接。</p><p>当前调试包使用固定本机端口，经 ADB reverse 连接开发机 API；页面不能指定其他地址。</p><p>下载前校验原始字节，再由系统选择保存位置。来源网页通过系统浏览器打开。</p>
+      <div className="mobile-settings-content"><p><strong>{connectionLabel}</strong></p><p>会话通过 Android Keystore 保护，独立于浏览器和桌面端。安全存储不可用时停止连接。</p><p>{debugLocal ? "调试包经 ADB reverse 连接开发机的固定端口。" : "正式包使用构建时配置的 HTTPS 地址。"}</p><p>下载前校验原始字节，再由系统选择保存位置。来源网页通过系统浏览器打开。</p>
         <button className="mobile-secondary" type="button" disabled={checking} onClick={() => void checkConnection()}>{checking ? "正在检查…" : "重新检查连接"}</button>
         <section className="mobile-reset-section"><h3>重置本机安全会话</h3><p>重置会关闭当前编辑内容，并进入新会话。旧会话私有关注和报告将无法继续访问；设备离线资料会锁定并保留密文，需单独确认查看旧归属历史；后端工作区数据不会被删除。</p>{confirmReset ? <div className="mobile-reset-actions"><button className="mobile-primary" type="button" disabled={checking} onClick={() => { closeSettings(); void checkConnection(true); }}>确认重置</button><button className="mobile-secondary" type="button" onClick={() => setConfirmReset(false)}>保留当前会话</button></div> : <button className="mobile-secondary" type="button" disabled={checking} onClick={() => setConfirmReset(true)}>重置本机会话</button>}</section>
       </div>

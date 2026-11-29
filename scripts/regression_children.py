@@ -37,7 +37,7 @@ REVIEWED = {
     'apps/api/tests/test_device_ai_routes_prepare.py': 'b2b2d8bd1dafae78307382ad9197652518908f0a524ae4eba5492488ca944c67',
     'apps/api/tire_api/parser_child.py': 'ff5b0f41009b435640ddde8beca676fa9b2d45f496cff59ef9d6278fba081487',
     'apps/api/tire_api/parser_limits.py': 'af8b43d7e352e4b35126e743a3e63e16c5c54fcb9ac3e8e7853dc8bc1cc1adf6',
-    'apps/api/tire_api/parser_runtime.py': '3c0cdd9e91667c5c9733ebdbe36dc5de9830b9b4c985d7ed3929f2d037a6d3da',
+    'apps/api/tire_api/parser_runtime.py': 'be5c7d806b99e18fdba3b6b3fa35172d3e691bd052418cf84f18b744786d15cd',
     'apps/api/tire_api/manage.py': '0d43a515179690f027cfebacfbc40ff069e28561dbcb7b858c4dba8c82684f83',
     'scripts/identity_contract.py': 'd518bf77981005c7808279119326f9c05eb77643a10cdb9e4e26b3939623ea05',
     'packages/api-client/tests/device-ai/json-esm-hook.mjs': 'f4327b15575b1f82f5bbc48469f84990a6b9127f6eb17ff4973b7a7fa6e5404d',

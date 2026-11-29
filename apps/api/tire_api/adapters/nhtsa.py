@@ -14,7 +14,6 @@ import aiohttp
 
 from .robots import RobotsPolicy
 from .transport import SafeHttpClient, SourceAccessError, USER_AGENT
-from ..captures import CaptureWriteError, parser_failure_reason
 from ..domain import stable_json
 from ..parser_runtime import ParserRunError, parse_isolated, strict_json
 
@@ -254,6 +253,8 @@ async def _policy(client):
 async def fetch(query: dict, cached: dict | None = None, *,
                 on_observation: Callable[[dict], None] | None = None,
                 parser_selection: dict | None = None, max_response_bytes: int = 8 * 1024 * 1024) -> dict:
+    from ..captures import CaptureWriteError, parser_failure_reason
+
     if type(max_response_bytes) is not int or not 0 < max_response_bytes <= 8 * 1024 * 1024:
         return {'status': 'unavailable', 'reason': 'invalid_response_limit'}
     if source_metadata()['status'] != 'ready':

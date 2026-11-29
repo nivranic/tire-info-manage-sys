@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .db import (AlertEvent, AlertRule, AlertRuleRevision, ChangeEvent, FactVersion,
                  MonitorJob, MonitorRun, NotificationDelivery, TireVariant, uid, utc, utcnow)
-from .domain import StrictModel, TireQuery, digest
+from .domain import StrictModel, TireQuery, digest, matches_size
 from .research import DescriptionText
 from .identity_contract import contract_metadata, require_current_identity
 from .service import QueryService, timestamp
@@ -144,8 +144,9 @@ def current_rules(db: Session, job_id: str | None = None):
 
 
 def matches(identity: dict, query: dict) -> bool:
+    query_size = query.get("size")
     return ((not query.get("model") or query["model"].casefold() in identity["model"].casefold())
-            and (not query.get("size") or query["size"].replace("ZR", "R") == identity["size"].replace("ZR", "R")))
+            and (not query_size or matches_size(identity["size"], query_size, identity.get("hl"))))
 
 
 def record_alerts(db: Session, events: list[ChangeEvent]) -> None:

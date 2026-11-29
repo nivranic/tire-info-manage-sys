@@ -120,6 +120,59 @@ fn three_valued_and_has_false_precedence_and_16_input_limit() {
 }
 
 #[test]
+fn hl_size_matches_authoritative_flag_and_geometry_with_false_precedence() {
+    let size = "245/35ZR20";
+    let qualified = "HL245/35ZR20";
+    let criteria = TireCriteria::new(None, Some("h l 245 / 35 zr 20"), "[]").unwrap();
+    assert_eq!(criteria.canonical_query(), json!({"size": qualified}));
+    let filter = json!([{"field":"size","op":"eq","value":"ＨＬ２４５／３５ＺＲ２０"}]);
+    let canonical = conditions(filter.clone());
+    assert_eq!(canonical.len(), 1);
+    assert!(matches!(
+        &canonical[0].expected,
+        Some(Scalar::Text(value)) if value == qualified
+    ));
+    let bare = TireCriteria::new(None, Some(size), "[]").unwrap();
+    for (row, qualified_truth, bare_truth) in [
+        (json!({"size":size,"hl":true}), Truth::True, Truth::True),
+        (json!({"size":size,"hl":false}), Truth::False, Truth::True),
+        (json!({"size":size}), Truth::Unknown, Truth::True),
+        (
+            json!({"size":size,"hl":"true"}),
+            Truth::Unknown,
+            Truth::True,
+        ),
+        (
+            json!({"size":size,"hl":true,"facts":{"source_field_conflicts":[{"field":"identity.hl"}]}}),
+            Truth::Unknown,
+            Truth::True,
+        ),
+        (json!({"size":"245/35R20"}), Truth::False, Truth::False),
+        (json!({"hl":false}), Truth::False, Truth::Unknown),
+        (
+            json!({"size":qualified,"hl":true}),
+            Truth::Unknown,
+            Truth::Unknown,
+        ),
+        (
+            json!({"size":size,"facts":{"hl":true}}),
+            Truth::Unknown,
+            Truth::True,
+        ),
+    ] {
+        let raw = row.to_string();
+        assert_eq!(
+            criteria.matches_variant(&raw).unwrap(),
+            qualified_truth,
+            "{row}"
+        );
+        assert_eq!(evaluate(&row, filter.clone()), qualified_truth, "{row}");
+        assert_eq!(bare.matches_variant(&raw).unwrap(), bare_truth, "{row}");
+    }
+    assert_eq!(normalize_size("hl ٢٤٥/٣٥r٢٠.5").unwrap(), "HL245/35R٢٠.5");
+}
+
+#[test]
 fn normalization_uses_shared_python_unicode_full_casefold_and_nfkc() {
     assert_eq!(
         normalize_text("  ＳＴＲＡＳＳＥ\u{00a0}Straße ﬃ ").unwrap(),

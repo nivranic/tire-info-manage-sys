@@ -16,7 +16,7 @@ from .db import (
     AuditEvent, ChangeEvent, FactVersion, FallbackConsent, QueryRun, Snapshot,
     SourceQuarantine, TireVariant, Verification, utc, utcnow, uid,
 )
-from .domain import ConsentRequest, LiveQueryRequest, VariantInput, digest
+from .domain import ConsentRequest, LiveQueryRequest, VariantInput, digest, matches_size
 from .query_filters import canonical_filters, select_variants
 from .identity_contract import IdentityContractError, resolve_variant, schema_version
 from .quality import (QUALITY_REASON, SourceQualityQuarantined, assess_quality, assess_records,
@@ -315,9 +315,10 @@ class QueryService:
             raise ValueError("无效轮胎版本集合")
         variants = [VariantInput.model_validate(value) for value in raw_variants]
         identified: dict[str, dict[str, Any]] = {}
+        query_size = query.get("size")
         for variant in variants:
             # R/ZR remain part of identity, while the dimension search may return both.
-            if query.get("size") and variant.size.replace("ZR", "R") != query["size"].replace("ZR", "R"):
+            if query_size and not matches_size(variant.size, query_size, variant.hl):
                 raise ValueError("来源记录尺寸与查询不匹配")
             if query.get("model") and query["model"].casefold() not in variant.model.casefold():
                 raise ValueError("来源记录型号与查询不匹配")

@@ -356,18 +356,24 @@ async def fetch(query, cached=None, *, on_observation=None, parser_selection=Non
                 _state['interval'] = max(2.0, policy.minimum_interval)
                 if time.monotonic() - _state['last'] < _state['interval']:
                     raise SourceAccessError('source_rate_limited')
-                _state['last'] = time.monotonic()
-                response = await client.get(url, headers={**headers, **validators},
-                    allowed_types=(headers['Accept'],), max_bytes=MAX_BYTES,
-                    can_follow=lambda target: target == url and policy.can_fetch(target))
-                if response.url != url:
-                    raise SourceAccessError('samr_response_url_mismatch')
-                if response.status == 304:
+                for _ in range(2):
+                    _state['last'] = time.monotonic()
+                    response = await client.get(url, headers={**headers, **validators},
+                        allowed_types=(headers['Accept'],), max_bytes=MAX_BYTES,
+                        can_follow=lambda target: target == url and policy.can_fetch(target))
+                    if response.url != url:
+                        raise SourceAccessError('samr_response_url_mismatch')
+                    if response.status != 304:
+                        break
                     if not validators or not cached:
                         raise SourceAccessError('unexpected_304')
-                    _state.update(failures=0, until=0)
-                    return {'status': 'not_modified', 'url': url, 'etag': response.etag,
-                        'last_modified': response.last_modified, **metadata}
+                    returned = {'etag': response.etag, 'last_modified': response.last_modified}
+                    if not any(value and cached.get(name) and value != cached[name] for name, value in returned.items()):
+                        _state.update(failures=0, until=0)
+                        return {'status': 'not_modified', 'url': url, **returned, **metadata}
+                    # Conflicting 304 validators cannot confirm cached evidence. Obtain a fresh body once.
+                    validators = {}
+                    await asyncio.sleep(max(0, _state['last'] + _state['interval'] - time.monotonic()))
                 observation = {'url': url, 'body': response.body, 'content_type': response.content_type, **deepcopy(metadata)}
                 if on_observation is not None:
                     on_observation(observation)

@@ -71,6 +71,33 @@ public final class OfflineTireCriteriaTest {
         assertTrue("Invalid typed requests must be covered", rejectedCases > 0);
     }
 
+    @Test public void highLoadMatchesExplicitEvidenceAndExactGeometry() throws Exception {
+        String qualified = OfflineFallbackValues.canonicalTireSize("h l 245 / 35 zr 20");
+        assertEquals("HL245/35ZR20", qualified);
+        JSONArray filter = new JSONArray().put(new JSONObject().put("field", "size")
+            .put("op", "eq").put("value", "ＨＬ２４５／３５ＺＲ２０"));
+        JSONArray canonical = OfflineTireCriteria.validateFilters(filter);
+        assertEquals(1, canonical.length());
+        assertEquals(qualified, canonical.getJSONObject(0).getString("value"));
+        JSONArray rows = (JSONArray) OfflineTireCriteria.parse("""
+            [{"size":"245/35ZR20","hl":true}, {"size":"245/35ZR20","hl":false},
+             {"size":"245/35ZR20"}, {"size":"245/35ZR20","hl":"true"},
+             {"size":"245/35ZR20","hl":true,"facts":{"source_field_conflicts":[{"field":"identity.hl"}]}},
+             {"size":"245/35R20"}, {"hl":false}, {"size":"HL245/35ZR20","hl":true},
+             {"size":"245/35ZR20","facts":{"hl":true}}]
+            """);
+        OfflineTireCriteria.Truth yes = OfflineTireCriteria.Truth.TRUE, no = OfflineTireCriteria.Truth.FALSE;
+        OfflineTireCriteria.Truth unknown = OfflineTireCriteria.Truth.UNKNOWN;
+        OfflineTireCriteria.Truth[] expected = {yes, no, unknown, unknown, unknown, no, no, unknown, unknown};
+        OfflineTireCriteria.Truth[] bare = {yes, yes, yes, yes, yes, no, unknown, unknown, yes};
+        for (int at = 0; at < rows.length(); at++) {
+            JSONObject row = rows.getJSONObject(at);
+            assertEquals(row.toString(), expected[at], OfflineTireCriteria.evaluateBasicSize(row, qualified));
+            assertEquals(row.toString(), expected[at], OfflineTireCriteria.evaluate(row, canonical));
+            assertEquals(row.toString(), bare[at], OfflineTireCriteria.evaluateBasicSize(row, "245/35ZR20"));
+        }
+    }
+
     @Test public void fullCasefoldAndCategoryBoundaries() {
         assertEquals("strasse σσ i\u0307 ı ffi", OfflineFilterUnicode.text("ＳＴＲＡＳＳＥ Σς İ ı ﬃ"));
         assertEquals("Ꭰ", OfflineFilterUnicode.text("ꭰ"));

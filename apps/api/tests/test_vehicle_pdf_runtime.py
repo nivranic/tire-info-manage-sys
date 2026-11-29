@@ -88,7 +88,13 @@ def restore_old_xiaomi(source):
     before = b'PARSER_VERSION = "xiaomi-param-comparison@1.1.0"'
     after = b'PARSER_VERSION = "xiaomi-param-comparison@1.0.1"'
     assert raw.count(before) == 1
-    restored = raw.replace(before, after, 1)
+    capture_import = b'from ..captures import CaptureWriteError, parser_failure_reason\n'
+    domain_import = b'from ..domain import digest, parse_size\n'
+    assert raw.count(b'    ' + capture_import + b'\n') == 1
+    assert raw.count(domain_import) == 1
+    restored = raw.replace(b'    ' + capture_import + b'\n', b'', 1)
+    restored = restored.replace(domain_import, domain_import + capture_import, 1)
+    restored = restored.replace(before, after, 1)
     assert hashlib.sha256(restored).hexdigest() == OLD_XIAOMI_SHA
     path.write_bytes(restored)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == OLD_XIAOMI_SHA

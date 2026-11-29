@@ -54,7 +54,12 @@ final class OfflineFallbackGrant {
             JSONObject query = OfflinePackageValidator.object(row, "query");
             OfflinePackageValidator.keys(query, "model", "size"); nonempty(query, "model", 200);
             OfflinePackageValidator.nullableText(query, "size", 80);
-            if (!query.isNull("size")) nonempty(query, "size", 80);
+            if (!query.isNull("size")) {
+                String size = nonempty(query, "size", 80);
+                int[] prefix = size.codePoints().filter(cp -> !OfflineFilterUnicode.isWhitespace(cp)).limit(2).toArray();
+                if (prefix.length == 2 && (prefix[0] == 'H' || prefix[0] == 'h') && (prefix[1] == 'L' || prefix[1] == 'l'))
+                    throw new NativeFailure("OFFLINE_FALLBACK_UNSUPPORTED");
+            }
             JSONArray filters = OfflinePackageValidator.array(row, "filters", 16);
             if (filters.length() != 0) throw new NativeFailure("OFFLINE_FALLBACK_UNSUPPORTED");
             JSONObject failure = OfflinePackageValidator.object(row, "failure");

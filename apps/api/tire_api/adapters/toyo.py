@@ -11,9 +11,9 @@ import math
 import re
 from typing import Any
 
-from ..domain import parse_size
+from ..domain import matches_size, parse_size
 
-PARSER_VERSION = "toyo-us-specifications@1.1.0"
+PARSER_VERSION = "toyo-us-specifications@1.2.0"
 _MODELS = {"PXSP": "Proxes Sport", "PXAS": "Proxes Sport A/S"}
 SOURCE_CONFIG = {
     "id": "toyo-us", "name": "东洋 · 美国官网", "region": "US",
@@ -27,7 +27,7 @@ SOURCE_CONFIG = {
         "Proxes Sport A/S": "https://www.toyotires.com/product/proxes-sport-as/",
     },
     "content_types": ("application/json",), "parser_version": PARSER_VERSION,
-    "description": "Proxes Sport / Sport A/S 官方规格：产品代码、EAN、载重速度、XL 和逐 SKU UTQG。",
+    "description": "Proxes Sport / Sport A/S 官方规格：产品代码、EAN、载重速度、XL、HL 和逐 SKU UTQG。",
 }
 
 
@@ -65,6 +65,7 @@ def _row(row: Any, index: int) -> dict[str, Any]:
     if not re.fullmatch(r"[0-9]{1,20}", code):
         raise _error()
     size = parse_size(_text(row.get("tire_size")))
+    high_load = size.startswith("HL")
     service = _text(row.get("load_index_ss")).upper()
     match = re.fullmatch(r"([0-9]{2,3})([A-Z]|\(Y\)|A[1-8])", service)
     if not match:
@@ -81,6 +82,8 @@ def _row(row: Any, index: int) -> dict[str, Any]:
         "size": f"{base}.tire_size", "load_index": f"{base}.load_index_ss",
         "speed_rating": f"{base}.load_index_ss", "source_variant_name": f"{base}.product_name",
     }
+    if high_load:
+        spans["hl"] = f"{base}.tire_size"
     facts: dict[str, Any] = {}
 
     def fact(name: str, value: Any, field: str) -> None:
@@ -122,9 +125,9 @@ def _row(row: Any, index: int) -> dict[str, Any]:
         fact("for_sale", row["for_sale"] == "Y", "for_sale")
     facts["evidence_spans"] = spans
     return {"brand": "Toyo", "model": _MODELS[row["pattern_id"]], "region": "US",
-            "manufacturer_product_code": code, "size": size, "load_index": match[1],
+            "manufacturer_product_code": code, "size": size.removeprefix("HL"), "load_index": match[1],
             "speed_rating": match[2], "xl": None if not load_id else load_id == "XL",
-            "hl": None, "oe_mark": None, "acoustic_technology": None, "run_flat": None,
+            "hl": True if high_load else None, "oe_mark": None, "acoustic_technology": None, "run_flat": None,
             "source_variant_name": _text(row.get("product_name")), "facts": facts}
 
 
@@ -153,10 +156,10 @@ def parse_html(body: str, query: dict) -> list[dict]:
             return []
     if query.get("size") is not None:
         try:
-            size = parse_size(query["size"]).replace("ZR", "R")
+            size = parse_size(query["size"])
         except (ValueError, TypeError, AttributeError):
             return []
-        variants = [row for row in variants if row["size"].replace("ZR", "R") == size]
+        variants = [row for row in variants if matches_size(row["size"], size, row["hl"])]
     return variants
 
 

@@ -13,11 +13,10 @@ import aiohttp
 
 from .robots import RobotsPolicy
 from .transport import SafeHttpClient, SourceAccessError, USER_AGENT
-from ..captures import CaptureWriteError, parser_failure_reason
 from ..parser_runtime import ParserRunError, parse_isolated
 
 SOURCE_ID = 'eu-safety-gate'
-PARSER_VERSION = 'safety-gate-weekly-xml@1.0.0'
+PARSER_VERSION = 'safety-gate-weekly-xml@1.0.1'
 ORIGIN = 'https://ec.europa.eu'
 BASE = ORIGIN + '/safety-gate-alerts'
 INDEX_URL = BASE + '/api/download/weeklyReport/list/xml/en'
@@ -96,6 +95,10 @@ def _date(value, fmt):
     return result.isoformat()
 
 
+def alert_publication_date(value: str | None) -> str | None:
+    return None if value is None else _date(value, '%d-%m-%Y')
+
+
 def parse_xml(body, query):
     query_url(query)
     if (type(body) is not str or not body or len(body.encode('utf-8')) > 8 * 1024 * 1024
@@ -155,7 +158,7 @@ def parse_xml(body, query):
         nodes = {child.tag: child for child in row}
         if len(nodes) != len(row) or not ALERT_FIELDS - optional <= set(nodes) <= ALERT_FIELDS:
             raise ValueError('safety_gate_fields_changed')
-        fields = {key: _text(nodes[key], required=key in {'order', 'caseNumber', 'publicationDate', 'reference'})
+        fields = {key: _text(nodes[key], required=key in {'order', 'caseNumber', 'reference'})
             if key in nodes else None for key in sorted(ALERT_FIELDS - {'pictures'})}
         match = re.fullmatch(re.escape(BASE) + r'/screen/webReport/alertDetail/(-?[1-9][0-9]{0,11})', fields['reference'])
         if (match is None or fields['order'] != str(position) or match.group(1) in identities
@@ -174,7 +177,7 @@ def parse_xml(body, query):
         identities.add(identity)
         cases.add(fields['caseNumber'])
         alerts.append({'alert_id': identity, 'case_number': fields['caseNumber'],
-            'published_date': _date(fields['publicationDate'], '%d-%m-%Y'), 'source_url': fields['reference'],
+            'published_date': alert_publication_date(fields['publicationDate']), 'source_url': fields['reference'],
             'fields': fields, 'pictures': pictures, 'applicability': 'not_assessed'})
     return {'operation': 'report', 'reports': [], 'report': {'report_id': query['report_id'],
         'reference': query['reference'], 'published_date': published, 'publication_date_raw': values['report_date'],
@@ -197,6 +200,8 @@ async def _policy(client):
 
 
 async def fetch(query, cached=None, *, on_observation=None, parser_selection=None):
+    from ..captures import CaptureWriteError, parser_failure_reason
+
     try:
         url = query_url(query)
     except (ValueError, TypeError, KeyError):

@@ -5,7 +5,7 @@ import unicodedata
 
 from pydantic import Field, StrictBool, StrictInt, StrictStr, field_validator, model_validator
 
-from .domain import StrictModel, parse_size, stable_json
+from .domain import StrictModel, matches_size, parse_size, stable_json
 
 POLICY_VERSION = 'explicit-interest@1'
 KINDS = ('brand', 'model', 'size', 'oe', 'technology', 'test_organization', 'vehicle_fitment')
@@ -303,8 +303,22 @@ def _condition_known(context, condition):
     actual = identity.get(field)
     if not isinstance(actual, str) or not actual.strip() or normalize_text(actual) in {'unknown', 'unspecified'}:
         return None, 'missing_declared_' + kind
-    actual = parse_size(actual) if kind == 'size' else normalize_text(actual)
-    return actual in values, 'condition_not_matched'
+    if kind == 'size':
+        size = parse_size(actual)
+        candidates = [value for value in values if matches_size(size, value, True, exact_construction=True)]
+        if not candidates:
+            return False, 'condition_not_matched'
+        if any(not value.startswith('HL') for value in candidates):
+            return True, 'condition_not_matched'
+        high_load = identity.get('hl')
+        if any(isinstance(item, dict) and item.get('field') in {'hl', 'identity.hl', 'facts.hl'} for item in conflicts):
+            return None, 'source_field_conflict'
+        if size.startswith('HL'):
+            return (None, 'source_field_conflict') if high_load is False else (True, 'condition_not_matched')
+        if type(high_load) is not bool:
+            return None, 'missing_declared_hl'
+        return high_load, 'condition_not_matched'
+    return normalize_text(actual) in values, 'condition_not_matched'
 
 
 def _condition(context, condition):

@@ -80,10 +80,22 @@ public final class OfflineFallbackValuesTest {
         assertEquals("245/40R٢٠", OfflineFallbackValues.canonicalTireSize("٢٤٥ / ٤٠ r ٢٠"));
         assertEquals("245/40R２０", OfflineFallbackValues.canonicalTireSize("２４５/４０R２０"));
         assertEquals("245/40R20.5", OfflineFallbackValues.canonicalTireSize("245/40r20.5"));
+        assertEquals("HL245/35R٢٠.5", OfflineFallbackValues.canonicalTireSize("hl ٢٤٥/٣٥r٢٠.5"));
         rejected(() -> OfflineFallbackValues.canonicalTireSize("２４５／４０Ｒ２０"));
         rejected(() -> OfflineFallbackValues.canonicalTireSize("245/40R20.５"));
         rejected(() -> OfflineFallbackValues.validateIntent(intent("tire", new JSONObject().put("model", "psev"))));
         OfflineFallbackValues.validateIntent(intent("tire", new JSONObject().put("size", "245/40R２０")));
+        OfflineFallbackValues.validateIntent(intent("tire", new JSONObject().put("size", "HL245/35ZR20")));
+    }
+
+    @Test public void legacyIntentDoesNotAcceptQualifiedGeometry() throws Exception {
+        JSONObject input = intent("tire", new JSONObject().put("model", "Fixture Tire").put("size", "245/35ZR20"));
+        input.remove("query_kind"); input.remove("authority"); input.remove("fallback_policy");
+        input.put("schema", "device-fallback-intent@1");
+        OfflineFallbackGrant.intent(input);
+        input.getJSONObject("query").put("size", " h l 245/35ZR20");
+        try { OfflineFallbackGrant.intent(input); fail("Legacy intent accepted HL"); }
+        catch (NativeFailure failure) { assertEquals("OFFLINE_FALLBACK_UNSUPPORTED", failure.code); }
     }
 
     @Test public void primaryAndExtraCanonicalOracleConditionsSurviveIntentCopyExactly() throws Exception {

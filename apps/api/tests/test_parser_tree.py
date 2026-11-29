@@ -94,6 +94,28 @@ def test_ancestor_redirection_is_refused_before_reading_leaf(tmp_path, monkeypat
     assert extended(root / 'adapter.py') not in visited
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows per-leaf path resolution')
+def test_redirected_leaf_is_refused_before_reading(tmp_path, monkeypatch):
+    root = package(tmp_path)
+    target = extended(root / 'adapter.py')
+    original_resolve = Path.resolve
+    original_open = Path.open
+
+    def resolve(path, *args, **kwargs):
+        if path == target:
+            return extended(tmp_path / 'other' / path.name)
+        return original_resolve(path, *args, **kwargs)
+
+    def open_file(path, *args, **kwargs):
+        assert path != target, 'a redirected leaf cannot be opened'
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'resolve', resolve)
+    monkeypatch.setattr(Path, 'open', open_file)
+    with pytest.raises(bundles.BundleError, match='parser_bundle_link_forbidden'):
+        bundles._tree(root)
+
+
 @pytest.mark.parametrize('limit', ['file', 'total', 'count'])
 def test_allocation_limits_still_apply(tmp_path, monkeypatch, limit):
     root = package(tmp_path)

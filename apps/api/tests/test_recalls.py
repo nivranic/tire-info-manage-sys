@@ -236,7 +236,12 @@ def test_two_sessions_reject_late_304_after_newer_campaign_adoption(recall_setup
     from tire_api.recall_models import RecallLiveRequest
     from tire_api.recalls import RecallService
     client, adapter, database, _ = recall_setup
-    first = live(client).json()
+    response = live(client)
+    assert response.status_code == 200
+    first = response.json()
+    assert first["data_state"] == "live", (first["data_state"], first.get("reason"))
+    assert first["provenance"], "initial live query did not return snapshot provenance"
+    first_snapshot_id = first["provenance"][0]["snapshot_id"]
     with database.sessions() as db:
         first_session = db.get(QueryRun, first["query_id"]).session_id
         second_session = uid()
@@ -244,11 +249,11 @@ def test_two_sessions_reject_late_304_after_newer_campaign_adoption(recall_setup
         db.commit()
 
     async def concurrent_queries():
-        fetched, release = asyncio.Event(), asyncio.Event()
+        fetched = asyncio.get_running_loop().create_future()
+        release = asyncio.Event()
         class Delayed304:
             async def fetch(self, query, cached=None, *, on_observation=None):
-                assert cached["snapshot_id"] == first["provenance"][0]["snapshot_id"]
-                fetched.set()
+                fetched.set_result(cached["snapshot_id"] if cached is not None else None)
                 await release.wait()
                 return {"status": "not_modified", "url": cached["url"], "parser_version": cached["parser_version"],
                         "parser_identity": cached["parser_identity"], "etag": cached["etag"]}
@@ -257,13 +262,23 @@ def test_two_sessions_reject_late_304_after_newer_campaign_adoption(recall_setup
             with database.sessions() as db:
                 return await RecallService(db, Delayed304()).execute(request, first_session)
         pending = asyncio.create_task(late())
-        await fetched.wait()
-        adapter.rows[0]["remedy"] = "Newer synthetic B remedy"
-        with database.sessions() as db:
-            newer = await RecallService(db, adapter).execute(request, second_session)
-        assert newer["revision"] == 2 and newer["data_state"] == "live"
-        release.set()
-        stale = await pending
+        try:
+            async with asyncio.timeout(10):
+                done, _ = await asyncio.wait((fetched, pending), return_when=asyncio.FIRST_COMPLETED)
+                if pending in done:
+                    early = pending.result()
+                    pytest.fail(f"late query returned before requesting the cached snapshot: "
+                                f"{early.get('data_state')}, {early.get('reason')}")
+                assert fetched.result() == first_snapshot_id
+                adapter.rows[0]["remedy"] = "Newer synthetic B remedy"
+                with database.sessions() as db:
+                    newer = await RecallService(db, adapter).execute(request, second_session)
+                assert newer["revision"] == 2 and newer["data_state"] == "live"
+                release.set()
+                stale = await pending
+        finally:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
         assert stale["data_state"] == "source_unavailable" and stale["reason"] == "recall_cache_head_changed"
         assert stale["records"] == stale["provenance"] == []
     asyncio.run(concurrent_queries())

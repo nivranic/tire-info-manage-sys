@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import Field, StrictInt, ValidationInfo, field_validator, model_serializer, model_validator
-from sqlalchemy import Float, String, exists, or_, select, text
+from sqlalchemy import Float, String, and_, exists, or_, select, text
 from sqlalchemy.orm import Session
 
 from .domain import StrictModel, TireQuery, parse_size
@@ -17,7 +17,7 @@ from .recall_models import RecallQuery
 CURRENT_WORDS = re.compile(r'当前|最新|现在|今天|目前|现售|还有没有|\b(?:current|latest|today|now)\b', re.I)
 ALIASES = {'ps4s': 'Pilot Sport 4 S', 'psev': 'Pilot Sport EV',
            'pilot sport 4 s': 'Pilot Sport 4 S', 'pilot sport ev': 'Pilot Sport EV'}
-SIZE_PATTERN = re.compile(r'(?<!\d)\d{3}\s*/\s*\d{2}\s*(?:ZR|R)\s*\d{2}(?:\.5)?(?!\d)', re.I)
+SIZE_PATTERN = re.compile(r'(?<!\d)(?:(?<![a-z0-9])HL\s*)?\d{3}\s*/\s*\d{2}\s*(?:ZR|R)\s*\d{2}(?:\.5)?(?!\d)', re.I)
 SEARCH_FIELDS = (set(FIELD_CATALOG) | set(IDENTITY_FIELDS) | {'gtin', 'eprel_id', 'technology_features'}
                  | {'recall.' + name for name in RECALL_FIELDS | OBSERVATION_FIELDS})
 CAMPAIGN_PATTERN = re.compile(r'(?<![a-z0-9])[0-9]{2}t[0-9]{6}(?![a-z0-9])', re.I)
@@ -180,24 +180,35 @@ def authority(document, field):
     return rule['tier'], rule['rule'], rule['explanation']
 
 
+def _has_facet(name, key):
+    return exists(select(KnowledgeFacet.document_id).where(
+        KnowledgeFacet.document_id == KnowledgeDocument.id,
+        KnowledgeFacet.name == name, KnowledgeFacet.value == key))
+
+
 def _filtered_statement(filters):
     statement = select(KnowledgeDocument)
     for name, value in filters.items():
         if name in {'kind', 'source_id', 'variant_id'}:
             statement = statement.where(getattr(KnowledgeDocument, name) == value)
+        elif name == 'size' and value.startswith('HL'):
+            # Tire documents store geometry and the verified load designation separately.
+            # Other documents can match an HL size only when it was recorded verbatim.
+            statement = statement.where(or_(
+                and_(KnowledgeDocument.kind == 'tire', _has_facet(name, size_key(value.removeprefix('HL'))),
+                     KnowledgeDocument.payload['_values']['hl'].as_boolean().is_(True)),
+                and_(KnowledgeDocument.kind != 'tire', _has_facet(name, size_key(value))),
+            ))
         else:
             key = size_key(value) if name == 'size' else normalized(value)
-            statement = statement.where(exists(select(KnowledgeFacet.document_id).where(
-                KnowledgeFacet.document_id == KnowledgeDocument.id,
-                KnowledgeFacet.name == name, KnowledgeFacet.value == key)))
+            statement = statement.where(_has_facet(name, key))
     participant_fields = [name for name in ('brand', 'model', 'size') if filters.get(name)]
     if len(participant_fields) > 1:
         # Every selected identity field must belong to the same participant.
         pair = ' | '.join(size_key(filters[name]) if name == 'size' else normalized(filters[name])
                           for name in participant_fields)
-        statement = statement.where(or_(KnowledgeDocument.kind != 'test_event', exists(
-            select(KnowledgeFacet.document_id).where(KnowledgeFacet.document_id == KnowledgeDocument.id,
-                KnowledgeFacet.name == '_'.join(participant_fields), KnowledgeFacet.value == pair))))
+        statement = statement.where(or_(KnowledgeDocument.kind != 'test_event',
+                                        _has_facet('_'.join(participant_fields), pair)))
     return statement
 
 
@@ -244,7 +255,9 @@ def render_ranked(candidates, filters, terms, sufficient=False, methods=None, de
         if filters:
             reasons.append('先应用全部结构化筛选条件，再计算文本匹配和结果数量')
         if filters.get('size'):
-            reasons.append('尺寸按几何规格匹配，R/ZR 身份仍分别保留；不据此合并或替代 SKU')
+            reasons.append('尺寸按几何规格匹配，保留 R/ZR 身份。尺寸相同的 SKU 分别展示')
+            if filters['size'].startswith('HL'):
+                reasons.append('带 HL 前缀的查询需要明确记载的 HL 规格')
         if data['kind'] == 'test_event':
             reasons.append('人工录入，未经外部核验；参测名称未关联到精确 SKU，成绩仅限本场')
             if event_scope and data.get('test_publication'):

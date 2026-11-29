@@ -14,7 +14,7 @@ from sqlalchemy import event, func, inspect, select, text
 from version_registry import EXPECTED_SCHEMA_VERSIONS, PRE_009_VERSIONS
 from admin_support import register_admin
 from tire_api.db import AuditEvent, ChangeEvent, Database, FactVersion, FallbackConsent, Snapshot, TireVariant, UserSession, utcnow
-from tire_api.domain import LiveQueryRequest, VariantInput, parse_size
+from tire_api.domain import LiveQueryRequest, VariantInput, digest, parse_size
 from tire_api.main import create_app
 from tire_api.service import QueryService
 
@@ -104,15 +104,57 @@ def test_live_preserves_same_page_conflict_without_choosing_xl(setup):
     assert body["conflicts"][0]["values"][0]["value"] is False
 
 
-@pytest.mark.parametrize("size,expected", [(" 265 /40 zr20 ", "265/40ZR20"), ("225/45R18", "225/45R18")])
-def test_size_is_canonical_but_preserves_zr(size, expected):
+@pytest.mark.parametrize("size,expected", [
+    (" 265 /40 zr20 ", "265/40ZR20"), ("225/45R18", "225/45R18"),
+    (" hl 265 /40 zr20 ", "HL265/40ZR20"), ("HL225/45R18.5", "HL225/45R18.5"),
+])
+def test_size_is_canonical_but_preserves_hl_and_zr(size, expected):
     assert parse_size(size) == expected
 
 
-@pytest.mark.parametrize("size", ["2654020", "265/40R20 XL 104Y", "26/40R20", "265/00R20", "265/40R99"])
+@pytest.mark.parametrize("size", [
+    "2654020", "265/40R20 XL 104Y", "26/40R20", "265/00R20", "265/40R99",
+    "265/40R20 HL", "HLHL265/40R20", "HL265/40R20 XL",
+])
 def test_bad_size_rejected(size):
     with pytest.raises(ValueError):
         parse_size(size)
+
+
+def test_variant_hl_prefix_populates_attribute_without_changing_geometry_or_merging():
+    rows = [{**VARIANT, "hl": False}, {**VARIANT, "hl": None}, {**VARIANT, "hl": True},
+            {**VARIANT, "size": "HL265/40ZR20", "hl": None}]
+    standard, unknown, marked, prefixed = map(VariantInput.model_validate, rows)
+    assert prefixed.size == unknown.size == "265/40ZR20"
+    assert unknown.hl is None and marked.hl is prefixed.hl is True
+    keys = [variant.identity_key("fixture", "q", 0) for variant in (standard, unknown, marked, prefixed)]
+    assert len(set(keys)) == 3 and keys[-1] == keys[-2]
+    with pytest.raises(ValidationError, match="尺寸含 HL"):
+        VariantInput.model_validate({**VARIANT, "size": "HL265/40ZR20"})
+
+
+def test_hl_live_query_requires_authoritative_hl_and_uses_a_separate_cache_key(setup):
+    client, registry, database = setup
+    plain = live(client).json()
+    assert plain["data_state"] == "live" and plain["variants"][0]["hl"] is False
+    qualified = {"query": {**QUERY["query"], "size": " hl 265 /40 r20 "}, "fallback_policy": "never"}
+    canonical = LiveQueryRequest.model_validate(qualified).query.canonical()
+    assert canonical["size"] == "HL265/40R20" and digest(canonical) != digest(QUERY["query"])
+
+    source_row = {**VARIANT, "size": "HL265/40ZR20", "hl": None}
+    registry.result = success("qualified source evidence", [source_row])
+    result = live(client, qualified).json()
+    assert result["data_state"] == "live"
+    assert result["variants"][0]["size"] == "265/40ZR20" and result["variants"][0]["hl"] is True
+    assert result["variants"][0]["id"] != plain["variants"][0]["id"]
+    assert registry.calls[-1][1:] == (canonical, None)
+
+    for declared in (False, None):
+        registry.result = success("unqualified size evidence", [{**VARIANT, "hl": declared}])
+        rejected = live(client, qualified).json()
+        assert (rejected["data_state"], rejected["reason"], rejected["variants"]) == (
+            "source_unavailable", "source_schema_validation_failed", [])
+    assert count(database, FactVersion) == 2
 
 
 def test_unknown_identity_is_not_false_and_skus_do_not_merge():

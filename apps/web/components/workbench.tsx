@@ -320,6 +320,7 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
   const vehicleEvidenceReader = useRawEvidenceV2({ kind: "vehicle", id: evidenceKind === "vehicle" ? selectedSnapshot : "", selectionKey: String(evidenceReadRevision) });
   const searchInput = useRef<HTMLInputElement>(null);
   const evidencePanel = useRef<HTMLElement>(null);
+  const vehicleEvidenceClose = useRef<HTMLButtonElement>(null);
   const evidenceReturnFocus = useRef<HTMLElement | null>(null);
   const generation = useRef(0);
   const activeQuery = useRef<ActiveQuery | null>(null);
@@ -334,6 +335,15 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
     fallbackGeneration.current++; setLocalOffers([]);
   }, [queryDraftKey]);
   useEffect(() => { if (view !== "query") { setLocalOffers([]); fallbackGeneration.current++; } }, [view]);
+  useEffect(() => {
+    if (evidenceKind !== "vehicle" || !selectedSnapshot) return;
+    const close = vehicleEvidenceClose.current;
+    const active = document.activeElement;
+    if (!close || (active !== evidenceReturnFocus.current && active !== document.body) ||
+        active?.closest("dialog:modal")) return;
+    close.focus({ preventScroll: true });
+    if (document.activeElement === close) close.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [evidenceKind, selectedSnapshot, evidenceReadRevision]);
   useEffect(() => {
     // The panel immediately clears an existing result; this also blocks a
     // failure/digest still in flight from creating an offer after owner reset.
@@ -573,16 +583,20 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
     evidenceController.current?.abort(); setEvidence(null); setEvidenceError(""); setEvidenceLoading(false); setSelectedSnapshot("");
   }
 
-  function closeTireEvidence() {
+  function closeEvidence() {
     const previous = evidenceReturnFocus.current;
     const target = previous?.isConnected && !evidencePanel.current?.contains(previous) ? previous : searchInput.current;
     clearEvidence();
     // Synchronous handoff cannot arrive after a later user action or dialog has taken focus.
-    if (target?.isConnected) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: "nearest", behavior: "instant" }); }
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: evidenceKind === "vehicle" ? "center" : "nearest", behavior: "instant" });
+    }
   }
 
-  async function showEvidence(snapshotId: string, kind: "tire" | "vehicle" = "tire") {
+  async function showEvidence(snapshotId: string, kind: "tire" | "vehicle" = "tire", opener?: HTMLButtonElement) {
     vehicleEvidenceReader.cancel(); setEvidenceReadRevision(value => value + 1);
+    opener?.focus({ preventScroll: true });
     const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (activeElement && evidencePanel.current?.contains(activeElement)) {
       // A retry belongs to the same evidence flow; retain its connected external origin.
@@ -592,8 +606,8 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
     evidenceController.current?.abort();
     const controller = new AbortController(); evidenceController.current = controller;
     setSelectedSnapshot(snapshotId); setEvidenceKind(kind); setEvidence(null); setEvidenceLoading(true); setEvidenceError("");
-    if (window.innerWidth < 1180) requestAnimationFrame(() => evidencePanel.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     if (kind === "vehicle") { setEvidenceLoading(false); return; }
+    if (window.innerWidth < 1180) requestAnimationFrame(() => evidencePanel.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try { const data = await tireApi.evidence(snapshotId, controller.signal); if (!controller.signal.aborted) setEvidence(data); }
     catch (error) { if (!controller.signal.aborted && !isAbort(error)) setEvidenceError(errorText(error)); }
     finally { if (!controller.signal.aborted) setEvidenceLoading(false); }
@@ -807,9 +821,9 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
             <div className="principles-row"><div><span>01</span><strong>精确识别</strong><p>不把同名轮胎合并成同一规格</p></div><div><span>02</span><strong>来源可追溯</strong><p>保留原始快照与解析版本</p></div><div><span>03</span><strong>新旧有界</strong><p>明确区分在线数据与历史记录</p></div></div>
           </> : null}
 
-          {view === "vehicles" ? <VehicleFitments sessionReady={!booting} onEvidence={id => void showEvidence(id, "vehicle")} onTireEvidence={id => void showEvidence(id, "tire")} onClearEvidence={clearEvidence} onQuerySize={prefillVehicleSize} onSaveToGarage={(snapshotId, fitmentId, label) => setGarageFitment({ snapshotId, fitmentId, label })} renderReason={reason => <SourceReason reason={reason} />} /> : null}
+          {view === "vehicles" ? <VehicleFitments sessionReady={!booting} onEvidence={(id, opener) => void showEvidence(id, "vehicle", opener)} onTireEvidence={id => void showEvidence(id, "tire")} onClearEvidence={clearEvidence} onQuerySize={prefillVehicleSize} onSaveToGarage={(snapshotId, fitmentId, label) => setGarageFitment({ snapshotId, fitmentId, label })} renderReason={reason => <SourceReason reason={reason} />} /> : null}
 
-          {view === "garage" ? <GarageWorkspace lifecycleReview={latestLifecycleReview} sessionReady={!booting} onQuerySize={prefillVehicleSize} onVehicleEvidence={id => void showEvidence(id, "vehicle")} onVariant={id => setLifecycleTarget(id)} /> : null}
+          {view === "garage" ? <GarageWorkspace lifecycleReview={latestLifecycleReview} sessionReady={!booting} onQuerySize={prefillVehicleSize} onVehicleEvidence={(id, opener) => void showEvidence(id, "vehicle", opener)} onVariant={id => setLifecycleTarget(id)} /> : null}
           {view === "compare" ? <div className="compare-toolbar report-entry"><p>报告固定保存已经预览的证据与分析，打开和导出均不调用模型。</p><button type="button" className="secondary-button" onClick={() => { setReportId(undefined); setReportsOpen(true); }}>打开证据报告库</button></div> : null}
           {view === "compare" ? <section className="comparison-section"><div className="panel-title"><span>已选规格 <b className="count-badge">{compared.length} / 4</b></span>{compared.length ? <div className="compare-toolbar"><button className="text-button" disabled={comparisonLoading} onClick={() => setComparisonRevision(value => value + 1)}>重新核对记录</button><button className="secondary-button compact" disabled={comparisonLoading || !!comparisonError || !comparison.length || !comparisonFingerprint} onClick={() => setSavingSelection({ variant_ids: compared.map(item => item.id), include_manual: includeManual, resolve_identities: resolveIdentities, expected_fingerprint: comparisonFingerprint })}>保存本次比较</button><button className="secondary-button compact" disabled={comparisonLoading || !!comparisonError || !comparison.length} onClick={() => { setAiTarget({ references: comparison.map(v => ({ kind: "tire", snapshot_id: v.snapshot_id, variant_id: v.id })), label: "所选规格的来源历史证据（不含人工覆盖值）" }); setAiOpen(true); }}>AI 解释所选来源规格</button><button className="text-button" onClick={() => setCompared([])}>清空选择</button></div> : null}</div>{compared.length ? <><div className="compare-selections">{compared.map(item => <button key={item.id} className="compare-chip" onClick={() => toggleCompare(item)}>{item.model ? `${displayValue(item.brand)} ${item.model} · ${item.size}` : `按链接载入 · ${item.id.slice(0, 8)}…`}<Icon name="close" size={15} /></button>)}</div><div className="snapshot-banner"><strong>LOCAL SNAPSHOT · 历史规格比较</strong><span>比较基于已保存的来源快照，不代表当前在线参数；点击证据查看记录时间。</span></div><label className="review-checkbox compare-review-toggle"><input type="checkbox" checked={includeManual} onChange={event => setIncludeManual(event.target.checked)} />包含已核验的人工修订（保留来源值，待复核的不应用）</label><label className="review-checkbox compare-review-toggle"><input type="checkbox" checked={resolveIdentities} onChange={event => setResolveIdentities(event.target.checked)} />采用已核对的身份更正与合并（有效合并保留本次已选双方证据；身份更正只取目标，重复目标合为一列）</label>{!comparisonLoading && identityMappings.some(item => item.requested_id !== item.resolved_id) ? <section className="review-boundary" aria-label="本次身份映射"><strong>本次明确采用的身份映射</strong>{identityMappings.filter(item => item.requested_id !== item.resolved_id).map(item => <p key={item.requested_id}><code>{item.requested_id}</code> → <code>{item.resolved_id}</code> · 修订{item.revision}<button type="button" className="text-button" onClick={() => setIdentityTarget(item.requested_id)}>核对身份决定</button></p>)}<p>当前比较 {comparison.length} 个独立目标；原选择与目标映射会一同保存。</p></section> : null}{comparisonLoading ? <div className="run-loading"><span className="spinner" />正在读取所选规格…</div> : comparisonError ? <div className="inline-error" role="alert">{comparisonError}</div> : <>{excludedVariants.length ? <section className="source-conflict" aria-label="已排除的撤销版本"><strong>已撤销版本不参与比较</strong>{excludedVariants.map(item => <p key={item.id}>{item.brand} {item.model} · {item.size} · {item.manufacturer_product_code || "代码未知"}<button type="button" className="text-button" onClick={() => setLifecycleTarget(item.id)}>查看版本状态</button></p>)}</section> : null}{comparison.length ? <ComparisonTable variants={comparison} onEvidence={id => void showEvidence(id)} /> : <p className="muted padded">当前没有可参与比较的规格，请核对撤销状态或选择其他版本。</p>}</>}</> : <div className="quality-empty"><p>在查询结果中选择最多 4 个精确 SKU，创建新的比较；已有记录可在下方打开。</p><button className="secondary-button" onClick={() => navigate("query")}>前往查询</button></div>}</section> : null}
 
@@ -834,7 +848,7 @@ function WorkbenchContent({ pwa }: { pwa: boolean }) {
           <footer className="content-footer"><span>胎迹 · 轮胎情报工作台</span><span className="mono">DATA PoC / v0.1</span></footer>
         </main>
 
-        <aside className="evidence-panel" ref={evidencePanel} aria-label="证据检查器"><div className="evidence-panel-heading variant-context-evidence-heading"><span><Icon name="file" size={18} />证据检查器</span><span className="mono">TRACE</span>{selectedSnapshot && evidenceKind === "tire" ? <button type="button" className="text-button variant-context-evidence-close" onClick={closeTireEvidence}>关闭证据</button> : null}</div>{evidenceKind === "vehicle" && selectedSnapshot ? <div className="evidence-detail"><button type="button" className="text-button" onClick={() => { clearEvidence(); evidenceReturnFocus.current?.focus({ preventScroll: true }); }}>关闭车型原件</button><RawEvidenceV2View reader={vehicleEvidenceReader} /></div> : evidenceLoading ? <div className="evidence-placeholder"><span className="spinner" /><h3>正在读取原始证据</h3><p>核对快照与来源信息…</p></div> : evidenceError ? <div className="inline-error" role="alert">{evidenceError}<button className="text-button" onClick={() => void showEvidence(selectedSnapshot, evidenceKind)}>重试</button></div> : evidence ? <EvidenceDetail evidence={evidence} kind={evidenceKind} /> : <><div className="evidence-placeholder"><span className="evidence-placeholder-icon"><Icon name="file" size={28} /><span className="evidence-cross">+</span></span><h3>把结论放回来源中</h3><p>选择一条轮胎规格或参数，<br />在这里检查它的原始证据。</p><div className="placeholder-lines"><span /><span /><span /></div></div><div className="evidence-guide"><span className="eyebrow">一条可信事实的来路</span><ol><li><span>1</span><div><strong>原始来源</strong><p>官网页面与公开数据记录</p></div></li><li><span>2</span><div><strong>不可覆盖的快照</strong><p>观察时间与内容校验值</p></div></li><li><span>3</span><div><strong>可追溯的规格</strong><p>精确 SKU 与解析版本</p></div></li></ol></div></>}<div className="evidence-policy"><span className="status-dot" /><span>没有来源，就不把参数当作事实。</span></div></aside>
+        <aside className="evidence-panel" ref={evidencePanel} aria-label="证据检查器"><div className="evidence-panel-heading variant-context-evidence-heading"><span><Icon name="file" size={18} />证据检查器</span><span className="mono">TRACE</span>{selectedSnapshot && evidenceKind === "tire" ? <button type="button" className="text-button variant-context-evidence-close" onClick={closeEvidence}>关闭证据</button> : null}</div>{evidenceKind === "vehicle" && selectedSnapshot ? <div className="evidence-detail"><button ref={vehicleEvidenceClose} type="button" className="text-button" onClick={closeEvidence}>关闭车型原件</button><RawEvidenceV2View reader={vehicleEvidenceReader} /></div> : evidenceLoading ? <div className="evidence-placeholder"><span className="spinner" /><h3>正在读取原始证据</h3><p>核对快照与来源信息…</p></div> : evidenceError ? <div className="inline-error" role="alert">{evidenceError}<button className="text-button" onClick={() => void showEvidence(selectedSnapshot, evidenceKind)}>重试</button></div> : evidence ? <EvidenceDetail evidence={evidence} kind={evidenceKind} /> : <><div className="evidence-placeholder"><span className="evidence-placeholder-icon"><Icon name="file" size={28} /><span className="evidence-cross">+</span></span><h3>把结论放回来源中</h3><p>选择一条轮胎规格或参数，<br />在这里检查它的原始证据。</p><div className="placeholder-lines"><span /><span /><span /></div></div><div className="evidence-guide"><span className="eyebrow">一条可信事实的来路</span><ol><li><span>1</span><div><strong>原始来源</strong><p>官网页面与公开数据记录</p></div></li><li><span>2</span><div><strong>不可覆盖的快照</strong><p>观察时间与内容校验值</p></div></li><li><span>3</span><div><strong>可追溯的规格</strong><p>精确 SKU 与解析版本</p></div></li></ol></div></>}<div className="evidence-policy"><span className="status-dot" /><span>没有来源，就不把参数当作事实。</span></div></aside>
       </div>
     </div>
     {compared.length && view === "query" ? <div className="comparison-tray" ref={toastLayout.comparisonRef}><Icon name="compare" size={18} /><span>已选 <strong>{compared.length}</strong> 项规格</span><button className="primary-button compact" onClick={() => navigate("compare")}>查看比较<Icon name="arrow" size={15} /></button></div> : null}

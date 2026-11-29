@@ -102,7 +102,7 @@ function GarageHistory({ id, onClose }: { id: string; onClose: () => void }) {
 
 type GarageWorkspaceProps = {
   sessionReady: boolean; onQuerySize: (size: string, context: string) => void;
-  onVehicleEvidence: (id: string) => void; onVariant: (id: string) => void;
+  onVehicleEvidence: (id: string, opener: HTMLButtonElement) => void; onVariant: (id: string) => void;
   lifecycleReview: LifecycleReview | null;
 };
 
@@ -185,7 +185,7 @@ function OwnerGarageWorkspace({ sessionReady, onQuerySize, onVehicleEvidence, on
             </section>;
           })}</div>
           {record.profile.optional_wheels.length ? <p className="garage-wheel-options">可选轮毂：{record.profile.optional_wheels.join("、")}</p> : null}
-          {record.fitment_reference ? <details className="vehicle-footnotes"><summary>保存时的参考配置 · {stamp(record.fitment_reference.observed_at)}</summary><p>{record.fitment_reference.source_description}</p>{record.fitment_reference.constraints.map((item, index) => <p key={index}>{item}</p>)}<button className="text-button" onClick={() => onVehicleEvidence(record.fitment_reference!.snapshot_id)}>核对车型历史证据</button></details> : null}
+          {record.fitment_reference ? <details className="vehicle-footnotes"><summary>保存时的参考配置 · {stamp(record.fitment_reference.observed_at)}</summary><p>{record.fitment_reference.source_description}</p>{record.fitment_reference.constraints.map((item, index) => <p key={index}>{item}</p>)}<button className="text-button" onClick={event => onVehicleEvidence(record.fitment_reference!.snapshot_id, event.currentTarget)}>核对车型历史证据</button></details> : null}
           <div className="variant-actions">{!record.archived ? <button className="secondary-button" disabled={!!busy} onClick={() => setEditor(record)}>编辑车辆</button> : null}<button className="text-button" onClick={() => setHistoryId(record.id)}>查看记录历史</button><button className="text-button" disabled={!!busy} onClick={() => void change(record)}>{busy === record.id ? "正在保存…" : record.archived ? "恢复车辆" : "移入归档"}</button></div>
           <p className="garage-stamp">更新于 {stamp(record.updated_at)} · 修订 #{record.revision}</p>
         </article>)}{records.length < total ? <button className="secondary-button" disabled={!!busy} onClick={() => void more()}>加载更多车辆</button> : null}

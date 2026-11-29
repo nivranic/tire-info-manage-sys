@@ -92,7 +92,7 @@ fn unicode() -> &'static UnicodeTables {
         table
     })
 }
-fn whitespace(character: char) -> bool {
+pub(super) fn whitespace(character: char) -> bool {
     unicode()
         .whitespace_codepoints
         .contains(&(character as u32))
@@ -149,6 +149,10 @@ pub(crate) fn normalize_size(value: &str) -> NativeResult<String> {
         .filter(|c| !whitespace(*c))
         .flat_map(char::to_uppercase)
         .collect();
+    let (prefix, chars) = match chars.as_slice() {
+        ['H', 'L', geometry @ ..] => ("HL", geometry),
+        geometry => ("", geometry),
+    };
     if chars.len() < 9 || chars.get(3) != Some(&'/') {
         return Err(INVALID);
     }
@@ -173,7 +177,7 @@ pub(crate) fn normalize_size(value: &str) -> NativeResult<String> {
         return Err(INVALID);
     }
     Ok(format!(
-        "{width}/{aspect}{construction}{}",
+        "{prefix}{width}/{aspect}{construction}{}",
         rim.iter().collect::<String>()
     ))
 }
@@ -497,11 +501,35 @@ impl Row {
             };
         }
         match scalar(field, raw) {
+            Ok(Scalar::Text(value)) if field == "size" && value.starts_with("HL") => Read::Invalid,
             Ok(value) => Read::Known(value),
             Err(_) => Read::Invalid,
         }
     }
+    fn evaluate_size(&self, expected: &str) -> Truth {
+        let high_load_geometry = expected.strip_prefix("HL");
+        let geometry = match self.read("size") {
+            Read::Known(Scalar::Text(value)) => {
+                Truth::boolean(value == high_load_geometry.unwrap_or(expected))
+            }
+            _ => Truth::Unknown,
+        };
+        if high_load_geometry.is_none() || geometry == Truth::False {
+            return geometry;
+        }
+        geometry.and(match self.read("hl") {
+            Read::Known(Scalar::Boolean(value)) => Truth::boolean(value),
+            _ => Truth::Unknown,
+        })
+    }
     fn evaluate(&self, condition: &Condition) -> Truth {
+        if let ("size", Operator::Eq, Some(Scalar::Text(expected))) = (
+            condition.field.as_str(),
+            condition.operator,
+            &condition.expected,
+        ) {
+            return self.evaluate_size(expected);
+        }
         let actual = self.read(&condition.field);
         if matches!(actual, Read::Invalid | Read::Conflict) {
             return Truth::Unknown;
@@ -651,25 +679,17 @@ impl TireCriteria {
     fn matches_variant(&self, raw: &str) -> NativeResult<Truth> {
         let row = Row::parse(raw)?;
         let mut state = Truth::True;
-        for (field, expected) in [
-            ("model", self.model.as_deref()),
-            ("size", self.size.as_deref()),
-        ] {
-            if let Some(expected) = expected {
-                // Identity query predicates also read the original row, never field_resolution.
-                let actual = row.read(field);
-                let expected = if field == "size" {
-                    Ok(expected.to_owned())
-                } else {
-                    normalize_text(expected)
-                };
-                state = state.and(match (actual, expected) {
-                    (Read::Known(Scalar::Text(actual)), Ok(expected)) => {
-                        Truth::boolean(actual == expected)
-                    }
-                    _ => Truth::Unknown,
-                });
-            }
+        // Identity query predicates also read the original row, never field_resolution.
+        if let Some(expected) = self.model.as_deref() {
+            state = state.and(match (row.read("model"), normalize_text(expected)) {
+                (Read::Known(Scalar::Text(actual)), Ok(expected)) => {
+                    Truth::boolean(actual == expected)
+                }
+                _ => Truth::Unknown,
+            });
+        }
+        if let Some(expected) = self.size.as_deref() {
+            state = state.and(row.evaluate_size(expected));
         }
         Ok(self
             .conditions

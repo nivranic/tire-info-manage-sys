@@ -85,16 +85,21 @@ def _filesystem_path(path):
     return path
 
 
+def _no_link_stat(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        raise BundleError('parser_bundle_missing') from None
+    if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+        raise BundleError('parser_bundle_link_forbidden')
+    return info
+
+
 def _plain_path_info(path, *, directory=None):
     """Validate every component once, retaining the leaf's no-follow metadata."""
     path = _filesystem_path(path)
     for candidate in [*reversed(path.parents), path]:
-        try:
-            info = candidate.lstat()
-        except FileNotFoundError:
-            raise BundleError('parser_bundle_missing') from None
-        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
-            raise BundleError('parser_bundle_link_forbidden')
+        info = _no_link_stat(candidate)
     if directory is True and not stat.S_ISDIR(info.st_mode):
         raise BundleError('parser_bundle_integrity_failed')
     if directory is False and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
@@ -112,10 +117,12 @@ def _environment():
     # explicit re-seal, including indirect imports through captures/db/adapters.
     dependencies = {}
     for item in importlib.metadata.distributions():
-        name = re.sub(r'[-_.]+', '-', item.metadata['Name']).lower()
-        if name in dependencies and dependencies[name] != item.version:
+        metadata = item.metadata
+        name = re.sub(r'[-_.]+', '-', metadata['Name']).lower()
+        version = metadata['Version']
+        if name in dependencies and dependencies[name] != version:
             raise BundleError('parser_bundle_dependency_ambiguous')
-        dependencies[name] = item.version
+        dependencies[name] = version
     return {'python': list(sys.version_info[:3]), 'implementation': sys.implementation.name,
             'cache_tag': sys.implementation.cache_tag, 'platform': sys.platform,
             'machine': platform.machine().lower(), 'dependencies': dict(sorted(dependencies.items()))}
@@ -129,6 +136,7 @@ def _checkpoint(check):
 def _tree(root, *, source=False, checkpoint=None):
     _checkpoint(checkpoint)
     root = _plain_path(root, directory=True)
+    resolved_root = root.resolve(strict=True) if os.name == 'nt' else None
     found = {}
     total = 0
 
@@ -137,7 +145,16 @@ def _tree(root, *, source=False, checkpoint=None):
         _checkpoint(checkpoint)
         for entry in sorted(directory.iterdir()):
             _checkpoint(checkpoint)
-            path, info = _plain_path_info(entry)
+            if resolved_root is None:
+                path, info = _plain_path_info(entry)
+            else:
+                # On Windows, validate directory components once per directory.
+                # Resolve each leaf before opening it to detect path redirection.
+                path, info = entry, _no_link_stat(entry)
+                if stat.S_ISDIR(info.st_mode):
+                    _plain_path(path, directory=True)
+                elif path.resolve(strict=True) != resolved_root / path.relative_to(root):
+                    raise BundleError('parser_bundle_link_forbidden')
             if stat.S_ISDIR(info.st_mode):
                 if source and path.name in {'__pycache__', 'build'}:
                     continue
@@ -278,25 +295,37 @@ def checked_manifest(manifest, *, protocol, limits, environment=True):
         raise BundleError('parser_bundle_manifest_invalid') from None
 
 
+def _read_matching_tree(package_root, manifest, *, source=False, checkpoint=None):
+    values = _tree(package_root, source=source, checkpoint=checkpoint)
+    if _metadata(values) != manifest['files']:
+        raise BundleError('parser_bundle_integrity_failed')
+    return values
+
+
 def verify_tree(package_root, manifest, *, checkpoint=None):
     """Files must match exactly; extra caches/code cannot affect imports."""
-    if _metadata(_tree(package_root, checkpoint=checkpoint)) != manifest['files']:
-        raise BundleError('parser_bundle_integrity_failed')
+    _read_matching_tree(package_root, manifest, checkpoint=checkpoint)
     _checkpoint(checkpoint)
 
 
 def copy_verified(package_root, manifest, destination, *, source=False, checkpoint=None):
-    values = _tree(package_root, source=source, checkpoint=checkpoint)
-    if _metadata(values) != manifest['files']:
-        raise BundleError('parser_bundle_integrity_failed')
+    values = _read_matching_tree(package_root, manifest, source=source, checkpoint=checkpoint)
+    _write_verified_copy(package_root, manifest, destination, values, source=source, checkpoint=checkpoint)
+
+
+def _write_verified_copy(package_root, manifest, destination, values, *, source=False, checkpoint=None):
     destination = _filesystem_path(destination)
     _checkpoint(checkpoint)
     destination.mkdir(parents=True, exist_ok=False)
     _plain_path(destination, directory=True)
+    created_parents = {destination}
     for name, data in values.items():
         _checkpoint(checkpoint)
         path = destination / name
-        path.parent.mkdir(parents=True, exist_ok=True)
+        parent = path.parent
+        if parent not in created_parents:
+            parent.mkdir(parents=True, exist_ok=True)
+            created_parents.add(parent)
         with path.open('xb') as stream:
             _checkpoint(checkpoint)
             stream.write(data)
@@ -311,12 +340,13 @@ def copy_verified(package_root, manifest, destination, *, source=False, checkpoi
 
 def _store_root(*, create=False):
     root = _filesystem_path(os.getenv('TI_PARSER_BUNDLE_ROOT') or 'data/parser-bundles')
-    # Check existing ancestors before mkdir to reject redirected writes.
-    for path in [*reversed(root.parents), root]:
-        if path.exists() or path.is_symlink():
-            _plain_path(path, directory=True)
     if create:
+        # Check existing ancestors before mkdir to reject redirected writes.
+        for path in [*reversed(root.parents), root]:
+            if path.exists() or path.is_symlink():
+                _plain_path(path, directory=True)
         root.mkdir(parents=True, exist_ok=True)
+    # A single read-only walk already validates every component of the path.
     return _plain_path(root, directory=True)
 
 
@@ -369,7 +399,8 @@ def seal_deployed_bundle():
         raise BundleError('parser_bundle_storage_unavailable') from None
 
 
-def verify_bundle(manifest, *, checkpoint=None):
+def verify_bundle(manifest, *, checkpoint=None, execution_copy_to=None):
+    """Verify the archived bundle and optionally copy its verified bytes for execution."""
     _checkpoint(checkpoint)
     runtime = _policy()
     manifest = checked_manifest(manifest, protocol=runtime.PROTOCOL, limits=runtime.limits())
@@ -391,12 +422,16 @@ def verify_bundle(manifest, *, checkpoint=None):
         if {path.name for path in package.iterdir()} != {'tire_api'}:
             raise BundleError('parser_bundle_integrity_failed')
         package_root = package / 'tire_api'
-        verify_tree(package_root, manifest, checkpoint=checkpoint)
-        return {'bundle_id': manifest['bundle_id'], 'manifest': manifest, 'package_root': package_root}
+        values = _read_matching_tree(package_root, manifest, checkpoint=checkpoint)
+        _checkpoint(checkpoint)
     except BundleError:
         raise
     except OSError:
         raise BundleError('parser_bundle_storage_unavailable') from None
+    if execution_copy_to is not None:
+        # Keep copy-stage I/O errors outside the archive verification mapping.
+        _write_verified_copy(package_root, manifest, execution_copy_to, values, checkpoint=checkpoint)
+    return {'bundle_id': manifest['bundle_id'], 'manifest': manifest, 'package_root': package_root}
 
 
 def bundle_descriptor(manifest, source_id):

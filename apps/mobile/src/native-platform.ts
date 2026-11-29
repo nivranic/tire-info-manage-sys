@@ -16,7 +16,7 @@ export interface MobileStatus {
   session_store: "android_keystore";
   version: string;
   platform: "android";
-  mode: "debug-local" | "release-unconfigured";
+  mode: "debug-local" | "release-unconfigured" | "release-https";
   error?: string;
 }
 
@@ -138,9 +138,11 @@ export function validateMobileStatus(status: MobileStatus): void {
   if (!status || status.platform !== "android" || status.session_store !== "android_keystore") throw new NativeError("INVALID_NATIVE_STATUS");
   if (status.mode === "release-unconfigured") throw new NativeError("RELEASE_API_NOT_CONFIGURED");
   if (status.error) throw new NativeError(status.error);
-  if (status.mode !== "debug-local" || !status.session_persistent) throw new NativeError("SESSION_STORE_UNAVAILABLE");
+  if (!status.session_persistent) throw new NativeError("SESSION_STORE_UNAVAILABLE");
   try {
     const url = new URL(status.api_base_url);
-    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error();
+    const debugLocal = status.mode === "debug-local" && url.protocol === "http:" && url.hostname === "127.0.0.1";
+    const releaseHttps = status.mode === "release-https" && url.protocol === "https:";
+    if ((!debugLocal && !releaseHttps) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error();
   } catch { throw new NativeError("INVALID_NATIVE_STATUS"); }
 }

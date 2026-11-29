@@ -14,7 +14,7 @@ export function SafetyGateAnalysisBoundary({ boundary, pending = false }: { boun
 export function SafetyGateEvidenceMeta({ evidence }: { evidence: AIEvidence }) {
   if (!isSafetyGateEvidence(evidence)) return null;
   return <div className="recall-ai-meta"><p>{evidence.report_reference} · 告警 {evidence.alert_id} · {evidence.case_number}</p>
-    <p>周报发布 {evidence.report_published_date} · 告警发布 {evidence.alert_published_date} · 适用性尚未评估</p>
+    <p>周报发布 {evidence.report_published_date} · 告警发布 {evidence.alert_published_date ?? "来源未标明"} · 适用性尚未评估</p>
     <p>{evidence.attribution}</p><details><summary>原件与许可出处</summary><pre>{JSON.stringify({ snapshot_id: evidence.snapshot_id, raw_hash: evidence.raw_hash, license_basis: evidence.license_basis }, null, 2)}</pre></details>
   </div>;
 }

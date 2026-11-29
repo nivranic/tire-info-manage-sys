@@ -3,6 +3,8 @@ apply plugin: 'com.android.application'
 def requestedPort = providers.gradleProperty('tireApiPort').getOrElse('8000')
 def requestedNamespace = providers.gradleProperty('tireSessionNamespace').getOrElse('default')
 def requestedTestBuildType = providers.gradleProperty('tireTestBuildType').getOrElse('debug')
+def requestedReleaseOrigin = providers.gradleProperty('tireReleaseApiOrigin')
+        .orElse(providers.environmentVariable('TI_ANDROID_RELEASE_API_ORIGIN')).getOrElse('')
 if (!(requestedTestBuildType in ['debug', 'offlineQa'])) {
     throw new GradleException('tireTestBuildType must be debug or offlineQa')
 }
@@ -11,6 +13,28 @@ if (!(requestedPort ==~ /[0-9]{4,5}/) || requestedPort.toInteger() < 1024 || req
 }
 if (!(requestedNamespace ==~ /[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?/)) {
     throw new GradleException('tireSessionNamespace must be 1-48 lowercase letters, digits or internal hyphens')
+}
+
+def releaseOrigin = ''
+def releaseNamespace = 'release-unconfigured'
+if (requestedReleaseOrigin) {
+    def origin
+    try {
+        origin = new java.net.URI(requestedReleaseOrigin)
+    } catch (java.net.URISyntaxException ignored) {
+        throw new GradleException('tireReleaseApiOrigin must be an HTTPS origin')
+    }
+    if (origin.scheme != 'https' || !origin.host || origin.rawUserInfo != null
+            || origin.rawQuery != null || origin.rawFragment != null
+            || !(origin.rawPath in ['', '/']) || origin.rawAuthority.endsWith(':')
+            || origin.port == 0 || origin.port > 65535) {
+        throw new GradleException('tireReleaseApiOrigin must be an HTTPS origin without credentials, path, query or fragment')
+    }
+    def host = origin.host.toLowerCase(java.util.Locale.ROOT)
+    def nonDefaultPort = origin.port != -1 && origin.port != 443
+    releaseOrigin = 'https://' + host + (nonDefaultPort ? ':' + origin.port : '')
+    def originDigest = java.security.MessageDigest.getInstance('SHA-256').digest(releaseOrigin.getBytes('UTF-8'))
+    releaseNamespace = 'release-' + originDigest.encodeHex().toString().substring(0, 24)
 }
 
 android {
@@ -32,6 +56,7 @@ android {
             hostDigest.update(productFile.bytes)
         }
         buildConfigField 'String', 'OFFLINE_HOST_BUILD', '"' + hostDigest.digest().encodeHex().toString() + '"'
+        buildConfigField 'String', 'RELEASE_API_ORIGIN', '""'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -64,7 +89,8 @@ android {
         }
         release {
             buildConfigField 'int', 'API_PORT', '0'
-            buildConfigField 'String', 'SESSION_NAMESPACE', '"release-unconfigured"'
+            buildConfigField 'String', 'RELEASE_API_ORIGIN', '"' + releaseOrigin + '"'
+            buildConfigField 'String', 'SESSION_NAMESPACE', '"' + releaseNamespace + '"'
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

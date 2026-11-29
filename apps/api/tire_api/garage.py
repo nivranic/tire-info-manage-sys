@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .db import GarageRevision, GarageVehicle, TireVariant, uid
 from .auth import session_scope
-from .domain import StrictModel, parse_size
+from .domain import StrictModel, matches_size, parse_size
 from .lifecycle import annotate_variants
 from .service import QueryService, timestamp
 from .vehicles import VehicleSnapshot, vehicle_provenance
@@ -221,7 +221,7 @@ def validate_tires(db: Session, profile: dict, previous: dict | None = None) -> 
             raise HTTPException(422, "不能新关联已撤销的轮胎版本；已有记录会保留撤销提示")
         if entry["size"] is None:
             entry["size"] = tire["size"]
-        if entry["size"] != tire["size"]:
+        if not matches_size(tire["size"], entry["size"], tire.get("hl"), exact_construction=True):
             raise HTTPException(422, f"{'前' if axle == 'front' else '后'}轴尺寸与所选精确版本不同，请核对车库规格（R/ZR 也分别保留）")
     return profile
 

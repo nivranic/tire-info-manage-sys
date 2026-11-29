@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadOfflineTypeScript } from "./load_offline_typescript.mjs";
 import { loadTypeScript } from "../packages/native-client/tests/load-typescript.mjs";
-const values = await loadOfflineTypeScript("../apps/web/components/local-fallback-values.ts", import.meta.url);
-const { LocalFallbackController } = await loadOfflineTypeScript("../apps/web/components/local-fallback-controller.ts", import.meta.url);
-const sdk = await loadOfflineTypeScript("../packages/api-client/src/index.ts", import.meta.url);
+const values = await loadTypeScript("../apps/web/components/local-fallback-values.ts", import.meta.url);
+const { LocalFallbackController } = await loadTypeScript("../apps/web/components/local-fallback-controller.ts", import.meta.url);
+const sdk = await loadTypeScript("../packages/api-client/src/index.ts", import.meta.url);
 const native = await loadTypeScript("../packages/native-client/src/index.ts", import.meta.url);
 const mobile = await loadTypeScript("../apps/mobile/src/native-platform.ts", import.meta.url);
 const query = { model: "Pilot Sport EV", size: "245/40 ZR20" };
@@ -29,6 +28,11 @@ test("offline network failure cannot authorize malformed or oversized ordinary t
   assert.equal(await values.createFallbackIntent({model:"m".repeat(121)},[],"fixture-source",3,failure,crypto.randomUUID()),null);
   const accepted=await values.createFallbackIntent({model:"Fixture Tire",size:"265/40 ZR20"},[],"fixture-source",3,failure,crypto.randomUUID());
   assert.equal(accepted.query.size,"265/40 ZR20");
+});
+test("legacy fallback rejects an HL intent before it can match stored rows", async () => {
+  const qualified = { ...query, size: " h l 245/40ZR20" };
+  assert.equal(await values.createFallbackIntent(qualified, [], "fixture-source", 3, intent.failure, crypto.randomUUID()), null);
+  assert.throws(() => values.validateFallbackIntent({ ...intent, query: qualified }), { code: "OFFLINE_FALLBACK_UNSUPPORTED" });
 });
 test("full structured intent equality and R/ZR/source exact membership", () => {
   const member={reference:{kind:"tire"},source:{source_id:"fixture-source"},payload:{variant:{...query},field_resolution:{other_source:true}}};

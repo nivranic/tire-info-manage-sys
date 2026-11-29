@@ -1,5 +1,6 @@
 //! Caller-observed failure consent, not proof that a native upstream request failed.
 //! Only this path projects device history; ordinary history reads stay independent.
+use super::super::criteria::whitespace;
 use super::*;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -79,7 +80,15 @@ impl FallbackIntent {
         {
             return Err("OFFLINE_FALLBACK_INVALID");
         }
-        if !self.filters.is_empty() {
+        if !self.filters.is_empty()
+            || self.query.size.as_deref().is_some_and(|size| {
+                size.chars()
+                    .filter(|c| !whitespace(*c))
+                    .flat_map(char::to_uppercase)
+                    .take(2)
+                    .eq(['H', 'L'])
+            })
+        {
             return Err("OFFLINE_FALLBACK_UNSUPPORTED");
         }
         let valid_failure = match self.failure.scope.as_str() {

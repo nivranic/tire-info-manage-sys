@@ -67,7 +67,7 @@ class ReportSummary(OfficialModel):
 class SafetyGateAlert(OfficialModel):
     alert_id: str
     case_number: str = Field(min_length=1, max_length=80)
-    published_date: str
+    published_date: str | None
     source_url: str
     fields: dict[str, str | None]
     pictures: list[str] = Field(max_length=100)
@@ -80,7 +80,7 @@ class SafetyGateAlert(OfficialModel):
                 or self.source_url != source.BASE + '/screen/webReport/alertDetail/' + self.alert_id
                 or set(self.fields) != source.ALERT_FIELDS - {'pictures'}
                 or self.fields['caseNumber'] != self.case_number or self.fields['reference'] != self.source_url
-                or source._date(self.fields['publicationDate'], '%d-%m-%Y') != self.published_date
+                or source.alert_publication_date(self.fields['publicationDate']) != self.published_date
                 or any(value is not None and (len(value) > 60000 or '\x00' in value) for value in self.fields.values())
                 or any(not re.fullmatch(re.escape(source.BASE) + r'/public/api/notification/image/-?[1-9][0-9]{0,11}', value) for value in self.pictures)):
             raise ValueError('safety_gate_alert_invalid')

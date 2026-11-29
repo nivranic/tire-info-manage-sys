@@ -96,7 +96,7 @@ export type ExternalSafetyGateFact = "category" | "product" | "brand" | "name" |
   | "description" | "notifying_country" | "country_of_origin" | "type" | "level"
   | "online_trader" | "company_recall_code" | "production_dates";
 export interface ExternalSafetyGateAlert {
-  alert_id: string; case_number: string; published_date: string; source_url: string;
+  alert_id: string; case_number: string; published_date: string | null; source_url: string;
   applicability: "not_assessed"; facts: Partial<Record<ExternalSafetyGateFact, string | null>>;
 }
 export interface ExternalSafetyGatePage {

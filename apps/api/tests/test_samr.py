@@ -236,3 +236,48 @@ def test_conditional_revalidation_requires_matching_parser_identity(transport):
     result = asyncio.run(source.fetch(SEARCH, {**cached, 'parser_identity': {**IDENTITY, 'deployment_revision': 2}}))
     assert result['reason'] == 'unexpected_304'
     assert 'If-None-Match' not in calls[-1][1]['headers']
+
+
+@pytest.mark.parametrize('retry_status', [200, 304])
+def test_conflicting_304_requires_one_rate_limited_unconditional_read(transport, monkeypatch, retry_status):
+    calls, events, _response = transport
+    url = source.query_url(NOTICE)
+    modified = 'Thu, 19 Nov 2026 07:03:11 GMT'
+    cached = {'url': url, 'body': notice_body(), 'parser_version': source.PARSER_VERSION,
+        'parser_identity': deepcopy(IDENTITY), 'etag': '"cached"', 'last_modified': modified}
+    fresh_body = notice_body().replace('合成处理措施。', '更新后的合成处理措施。')
+    assert fresh_body != cached['body']
+    conflict = SimpleNamespace(status=304, url=url, body='', content_type='', etag='"different"', last_modified=modified)
+    fresh = SimpleNamespace(status=retry_status, url=url, body=fresh_body if retry_status == 200 else '',
+        content_type='text/html', etag='"different"', last_modified=modified)
+    responses = iter((conflict, fresh))
+    request_times = []
+    now = 100.0
+
+    class Client(source.SafeHttpClient):
+        async def get(self, url, **kwargs):
+            await super().get(url, **kwargs)
+            request_times.append(now)
+            return next(responses)
+
+    async def sleep(delay):
+        nonlocal now
+        now += delay
+
+    monkeypatch.setattr(source, 'SafeHttpClient', Client)
+    monkeypatch.setattr(source, 'time', SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(source, 'asyncio', SimpleNamespace(timeout=asyncio.timeout, sleep=sleep))
+    captures = []
+    result = asyncio.run(source.fetch(NOTICE, cached, on_observation=captures.append))
+
+    assert request_times == [100.0, 102.0]
+    assert [kwargs['headers'] for _, kwargs in calls] == [
+        {'Accept': 'text/html', 'If-None-Match': '"cached"'}, {'Accept': 'text/html'}]
+    assert all(href == url and kwargs['max_bytes'] == source.MAX_BYTES
+        and not kwargs['can_follow'](source.INDEX_URL) for href, kwargs in calls)
+    assert source._state['busy'] is False
+    if retry_status == 304:
+        assert result['reason'] == 'unexpected_304' and not captures and events == ['closed']
+    else:
+        assert result['status'] == 'ok' and result['body'] == fresh_body
+        assert [capture['body'] for capture in captures] == [fresh_body] and events == ['parsed', 'closed']

@@ -32,7 +32,7 @@ final class OfflineTireCriteria {
     private static final Set<String> SPEED = set("a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8",
         "b", "c", "d", "e", "f", "g", "j", "k", "l", "m", "n", "p", "q", "r", "s", "t",
         "u", "h", "v", "w", "y", "(y)", "zr");
-    private static final Pattern SIZE = Pattern.compile("([0-9]{3})/([0-9]{2})(ZR|R)([0-9]{2}(?:\\.5)?)");
+    private static final Pattern SIZE = Pattern.compile("(HL)?([0-9]{3})/([0-9]{2})(ZR|R)([0-9]{2}(?:\\.5)?)");
 
     private static Set<String> set(String... values) { return new HashSet<>(Arrays.asList(values)); }
     private static boolean absent(Object value) { return value == null || value == JSONObject.NULL; }
@@ -63,30 +63,34 @@ final class OfflineTireCriteria {
         // Python compares a non-integral binary float with an integer exactly.
         return new BigDecimal(value.doubleValue());
     }
-    private static String size(String value) {
+    static String normalizeSize(String value) {
         StringBuilder digits = new StringBuilder(), original = new StringBuilder();
         value.codePoints().forEach(codepoint -> {
             if (OfflineFilterUnicode.isWhitespace(codepoint)) return;
             int digit = OfflineFilterUnicode.decimalDigit(codepoint);
-            int upper = codepoint == 'r' ? 'R' : codepoint == 'z' ? 'Z' : codepoint;
+            int upper = switch (codepoint) {
+                case 'h', 'l', 'r', 'z' -> Character.toUpperCase(codepoint);
+                default -> codepoint;
+            };
             original.appendCodePoint(upper);
             digits.appendCodePoint(digit >= 0 ? '0' + digit : upper);
         });
         Matcher match = SIZE.matcher(digits);
         require(match.matches());
-        int width = Integer.parseInt(match.group(1)), aspect = Integer.parseInt(match.group(2));
-        double rim = Double.parseDouble(match.group(4));
+        String prefix = match.group(1) == null ? "" : match.group(1);
+        int width = Integer.parseInt(match.group(2)), aspect = Integer.parseInt(match.group(3));
+        double rim = Double.parseDouble(match.group(5));
         require(width >= 100 && width <= 455 && aspect >= 20 && aspect <= 95 && rim >= 10 && rim <= 30);
         // Python retains the requested rim's decimal digits after normalizing width/aspect.
         String originalRim = original.substring(original.lastIndexOf("R") + 1);
         require(!originalRim.contains(".") || originalRim.endsWith(".5"));
-        return width + "/" + aspect + match.group(3) + originalRim;
+        return prefix + width + "/" + aspect + match.group(4) + originalRim;
     }
     private static Object normalize(String field, Object value) {
         if (BOOLEAN.contains(field)) { require(value instanceof Boolean); return value; }
         if (NUMBER.contains(field)) return number(value);
         String text = OfflineFilterUnicode.text(value);
-        if (field.equals("size")) return size(text);
+        if (field.equals("size")) return normalizeSize(text);
         if (field.equals("load_index")) require(text.matches("[0-9]{2,3}(?:/[0-9]{2,3})?"));
         if (field.equals("speed_rating")) require(SPEED.contains(text));
         return text;
@@ -142,11 +146,25 @@ final class OfflineTireCriteria {
                 for (int at = 0; at < input.length(); at++) texts.put(OfflineFilterUnicode.text(input.get(at)));
                 return new Read(Status.KNOWN, texts);
             }
-            return new Read(Status.KNOWN, normalize(field, value));
+            Object normalized = normalize(field, value);
+            if (field.equals("size") && ((String) normalized).startsWith("HL")) return new Read(Status.INVALID, null);
+            return new Read(Status.KNOWN, normalized);
         } catch (Exception invalid) { return new Read(Status.INVALID, null); }
+    }
+    private static Truth sizeMatches(JSONObject row, String expected) {
+        boolean highLoadRequired = expected.startsWith("HL");
+        String geometry = highLoadRequired ? expected.substring(2) : expected;
+        Read actual = read(row, "size");
+        Truth geometryMatches = Truth.UNKNOWN;
+        if (actual.status == Status.KNOWN) geometryMatches = geometry.equals(actual.value) ? Truth.TRUE : Truth.FALSE;
+        if (!highLoadRequired || geometryMatches == Truth.FALSE) return geometryMatches;
+        Read hl = read(row, "hl");
+        if (hl.status != Status.KNOWN) return Truth.UNKNOWN;
+        return Boolean.TRUE.equals(hl.value) ? geometryMatches : Truth.FALSE;
     }
     private static Truth condition(JSONObject row, JSONObject condition) throws Exception {
         String field = condition.getString("field"), op = condition.getString("op");
+        if (field.equals("size") && op.equals("eq")) return sizeMatches(row, condition.getString("value"));
         Read actual = read(row, field);
         if (actual.status == Status.INVALID || actual.status == Status.CONFLICT) return Truth.UNKNOWN;
         if (op.equals("is_known")) return actual.status == Status.KNOWN ? Truth.TRUE : Truth.FALSE;
@@ -175,7 +193,7 @@ final class OfflineTireCriteria {
     }
     static Truth evaluateBasicSize(JSONObject variant, String canonicalQuerySize) throws Exception {
         // TireQuery parse_size preserves rim Nd spelling; this is not an advanced TireFilter value.
-        return condition(variant, new JSONObject().put("field", "size").put("op", "eq").put("value", canonicalQuerySize));
+        return sizeMatches(variant, canonicalQuerySize);
     }
     static Truth evaluateVariantJson(String variantJson, String filtersJson) throws Exception {
         Object row = parse(variantJson), filters = parse(filtersJson);

@@ -151,6 +151,17 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn legacy_intent_rejects_hl_before_grant_issue() {
+    let fixture = Fixture::new();
+    let mut request = fixture.decide_request("allow");
+    request.intent.query.size = Some(" h l 205/55R16".into());
+    assert_eq!(
+        fixture.store.decide_fallback(request, 0).err(),
+        Some("OFFLINE_FALLBACK_UNSUPPORTED")
+    );
+}
+
+#[test]
 fn fallback_exact_subset_preserves_receipts_and_terminal_decision() {
     let fixture = Fixture::new();
     assert_eq!(fixture.store.status().owner_epoch, 1);

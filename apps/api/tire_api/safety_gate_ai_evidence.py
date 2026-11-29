@@ -95,7 +95,8 @@ def validate_frozen_evidence(evidence, facts, *, policy_version=VERSION):
                 or type(evidence['report_reference']) is not str or not re.fullmatch(r'Report-[0-9]{4}-[0-9]{1,3}', evidence['report_reference'])
                 or not 1 <= int(evidence['report_reference'].rsplit('-', 1)[1]) <= 53
                 or type(evidence['case_number']) is not str or not 1 <= len(evidence['case_number']) <= 80
-                or not _date(evidence['report_published_date']) or not _date(evidence['alert_published_date'])
+                or not _date(evidence['report_published_date'])
+                or (evidence['alert_published_date'] is not None and not _date(evidence['alert_published_date']))
                 or evidence['source_url'] != BASE + '/api/download/weeklyReport/detail/xml/' + evidence['report_id']
                     + '?language=en&search=WEB_REPORT%7C:%7C' + evidence['report_id'] + ','
                 or evidence['alert_source_url'] != BASE + '/screen/webReport/alertDetail/' + evidence['alert_id']

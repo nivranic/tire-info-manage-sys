@@ -80,13 +80,18 @@ test("mobile abort uses apiCancel with the matching id and ignores late replies"
   assert.equal(calls.length, 2);
 });
 
-test("release, insecure stores and non-loopback native status remain closed", () => {
+test("native status requires secure storage and the endpoint protocol for its mode", () => {
   assert.doesNotThrow(() => validateMobileStatus(status));
+  const release = { ...status, mode: "release-https", api_base_url: "https://api.example.test:8443" };
+  assert.doesNotThrow(() => validateMobileStatus(release));
+  assert.throws(() => validateMobileStatus({ ...status, mode: "release-unconfigured" }), { code: "RELEASE_API_NOT_CONFIGURED" });
   for (const invalid of [
-    { ...status, mode: "release-unconfigured", error: "RELEASE_API_NOT_CONFIGURED" },
     { ...status, session_store: "plaintext" }, { ...status, session_persistent: false },
     { ...status, api_base_url: "https://example.test" }, { ...status, api_base_url: "http://user:secret@127.0.0.1:8000" },
     { ...status, api_base_url: "http://127.0.0.1:8000/private" }, { ...status, platform: "web" },
+    { ...release, api_base_url: "http://127.0.0.1:8000" }, { ...release, api_base_url: "https://user@api.example.test" },
+    { ...release, api_base_url: "https://api.example.test/private" }, { ...release, api_base_url: "https://api.example.test/?api=1" },
+    { ...release, api_base_url: "https://api.example.test/#private" }, { ...release, session_persistent: false },
   ]) assert.throws(() => validateMobileStatus(invalid), shared.NativeError);
 });
 

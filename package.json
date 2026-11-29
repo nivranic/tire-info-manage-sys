@@ -14,6 +14,7 @@
     "start": "npm run start --workspace @tire/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:pwa": "node --test scripts/test-pwa.mjs",
+    "test:wcag": "node scripts/wcag_core_flows_web_qa.mjs",
     "desktop:dev": "npm run tauri --workspace @tire/desktop -- dev",
     "desktop:build": "npm run tauri --workspace @tire/desktop -- build",
     "desktop:frontend": "npm run build --workspace @tire/desktop",
@@ -24,6 +25,7 @@
     "test:mobile": "npm run test --workspace @tire/mobile"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "sharp": "0.35.4"
   }
 }

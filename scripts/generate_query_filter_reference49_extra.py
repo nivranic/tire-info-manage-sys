@@ -18,8 +18,7 @@ SIZES = ['٢٤٥/٤٠R20', '245/40R٢٠', '۲۴۵/۴۰ZR۲۰', '२४५/४०
          '245/40R20\u200b', '245/40R20.۵', '٢٤٥/٤٠R20.5']
 
 
-def build_reference():
-    primary_path = ROOT / 'apps/api/tests/data/query-filters49.json'
+def build_reference(primary_path: Path = ROOT / 'apps/api/tests/data/query-filters49.json'):
     primary = json.loads(primary_path.read_text(encoding='utf-8'))
     cases, query_sizes = [], []
     rows = [{'id': 'row:' + str(index), 'size': value, 'facts': {}}

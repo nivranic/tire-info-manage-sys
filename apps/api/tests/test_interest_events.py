@@ -140,3 +140,22 @@ def test_source_declared_vehicle_axle_size_needs_no_inferred_sku_review():
     assert match_event(event, criteria)['state'] != 'matched'
     criteria.conditions.append(type(vehicle_condition).model_validate({'kind': 'brand', 'values': ['Guessed Brand']}))
     assert match_event(event, criteria)['state'] != 'matched'
+
+
+def test_hl_interest_uses_declared_load_and_preserves_construction():
+    from tire_api.interest_matching import InterestCriteria, match_event
+
+    criteria = InterestCriteria.model_validate({'conditions': [{'kind': 'size', 'values': ['HL265/40ZR20']}],
+                                                'metric_keys': [], 'changed_fields': []})
+
+    def match(size, high_load, facts=None):
+        return match_event({'domain': 'tire', 'before': None, 'changed_paths': [],
+                            'after': {'identity': {'size': size, 'hl': high_load}, 'facts': facts or {}}}, criteria)
+
+    assert match('265/40ZR20', True)['state'] == 'matched'
+    assert match('HL265/40ZR20', None)['state'] == 'matched'
+    assert match('265/40R20', True)['state'] == 'no_match'
+    assert match('265/40ZR20', False)['state'] == 'no_match'
+    assert match('265/40ZR20', None)['reasons'] == ['missing_declared_hl']
+    conflicts = {'source_field_conflicts': [{'field': 'hl'}]}
+    assert match('265/40ZR20', True, conflicts)['reasons'] == ['source_field_conflict']

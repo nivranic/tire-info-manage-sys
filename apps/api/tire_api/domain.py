@@ -33,15 +33,25 @@ def digest(value: Any) -> str:
 
 
 def parse_size(value: str) -> str:
-    """Accept passenger metric sizes only; never silently erase ZR construction."""
+    """Canonicalize a passenger metric size, preserving HL and R/ZR."""
     compact = re.sub(r"\s+", "", value.upper())
-    match = re.fullmatch(r"(\d{3})/(\d{2})(ZR|R)(\d{2}(?:\.5)?)", compact)
+    match = re.fullmatch(r"(HL)?(\d{3})/(\d{2})(ZR|R)(\d{2}(?:\.5)?)", compact)
     if not match:
         raise ValueError("尺寸必须是公制乘用车格式，例如 265/40R20 或 265/40ZR20")
-    width, aspect, construction, rim = match.groups()
+    prefix, width, aspect, construction, rim = match.groups()
     if not (100 <= int(width) <= 455 and 20 <= int(aspect) <= 95 and 10 <= float(rim) <= 30):
         raise ValueError("尺寸超出当前乘用车 / SUV 支持范围")
-    return f"{int(width)}/{int(aspect)}{construction}{rim}"
+    return f"{prefix or ''}{int(width)}/{int(aspect)}{construction}{rim}"
+
+
+def matches_size(actual: str, expected: str, hl: bool | None, *, exact_construction: bool = False) -> bool:
+    """Match canonical sizes. An HL query requires the explicit HL attribute."""
+    if expected.startswith("HL") and hl is not True:
+        return False
+    actual, expected = actual.removeprefix("HL"), expected.removeprefix("HL")
+    if exact_construction:
+        return actual == expected
+    return actual.replace("ZR", "R") == expected.replace("ZR", "R")
 
 
 class StrictModel(BaseModel):
@@ -139,6 +149,15 @@ class VariantInput(StrictModel):
     @classmethod
     def normalize_size(cls, value: str) -> str:
         return parse_size(value)
+
+    @model_validator(mode="after")
+    def separate_hl_from_size(self) -> VariantInput:
+        if self.size.startswith("HL"):
+            if self.hl is False:
+                raise ValueError("尺寸含 HL 标记，与明确的非 HL 标记冲突")
+            self.size = self.size.removeprefix("HL")
+            self.hl = True
+        return self
 
     @field_validator("load_index", mode="before")
     @classmethod

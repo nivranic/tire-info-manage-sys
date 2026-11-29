@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 import re
 
-from ..domain import VariantInput, parse_size
+from ..domain import VariantInput, matches_size, parse_size
 
-PARSER_VERSION = 'yokohama-eu-v107-tables@1.0.0'
+PARSER_VERSION = 'yokohama-eu-v107-tables@1.0.1'
 MODEL = 'ADVAN Sport V107'
 URL = 'https://www.yokohama.eu/tyres/advan-sport-v107/'
 SOURCE_CONFIG = {
@@ -187,8 +187,8 @@ def parse_html(body: str, query: dict) -> list[dict]:
             return []
     if query.get('size') is not None:
         try:
-            size = parse_size(query['size']).replace('ZR', 'R')
+            size = parse_size(query['size'])
         except (ValueError, TypeError, AttributeError):
             return []
-        variants = [row for row in variants if row['size'].replace('ZR', 'R') == size]
+        variants = [row for row in variants if matches_size(row['size'], size, row['hl'])]
     return variants

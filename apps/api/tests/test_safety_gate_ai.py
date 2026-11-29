@@ -34,6 +34,33 @@ def test_selected_official_alert_enters_pack_with_frozen_scope(context):
     assert any(fact['value'] is None for fact in pack['facts'])
 
 
+def test_blank_alert_date_preserves_weekly_evidence_and_is_unknown_in_pack(context, monkeypatch):
+    import test_safety_gate
+    from tire_api.ai_safety_gate_contract import validate_payload
+
+    body = test_safety_gate.report(2).replace('<publicationDate>12-05-2026</publicationDate>',
+        '<publicationDate />', 1)
+    monkeypatch.setattr(test_safety_gate, 'report', lambda: body)
+    client, _, _ = context
+    result = run(client)
+    document = result['document']
+    first, second = document['alerts']
+    assert document['report']['published_date'] == '2026-05-15'
+    assert first['published_date'] is None and first['fields']['publicationDate'] is None
+    assert second['published_date'] == '2026-05-12'
+    evidence = client.get(result['provenance'][0]['evidence_path'])
+    assert evidence.status_code == 200 and evidence.json()['body'] == body
+
+    response = prepare(client, result, first['alert_id'])
+    assert response.status_code == 200
+    pack = response.json()['pack']
+    validate_payload(pack)
+    source = pack['evidence'][0]
+    assert source['alert_published_date'] is None and source['report_published_date'] == '2026-05-15'
+    fact = next(fact for fact in pack['facts'] if fact['field_code'] == 'safety_gate.alert_published_date')
+    assert fact['value'] is None and fact['text'].endswith('来源未标明')
+
+
 @pytest.fixture
 def ai_case(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient

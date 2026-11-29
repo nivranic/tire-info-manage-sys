@@ -304,7 +304,7 @@ export interface AIEvidence {
   evidence_type?: "recall" | "safety_gate" | "samr_recall"; source_class?: "regulatory"; region?: "US" | "EU" | "CN";
   article_id?: string; reference?: string; notice_values?: import("./samr-recalls").SamrRecallNoticeValues;
   access_basis?: import("./samr-recalls").SamrRecallProvenance["access_basis"];
-  alert_id?: string; case_number?: string; alert_source_url?: string; alert_published_date?: string;
+  alert_id?: string; case_number?: string; alert_source_url?: string; alert_published_date?: string | null;
   report_id?: string; report_reference?: string; report_published_date?: string;
   document_hash?: string; content_hash?: string; alert_values?: Record<string, string | null>;
   license_basis?: import("./safety-gate").SafetyGateProvenance["license_basis"]; attribution?: string;

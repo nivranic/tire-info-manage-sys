@@ -21,6 +21,7 @@ final class OfflineRuntime {
     final AtomicLong documentGeneration = new AtomicLong();
     final NativeHttpBridge http;
     final DownloadAuthority downloads = new DownloadAuthority();
+    final String apiOrigin;
     final String httpError;
     private OfflinePackStore store;
     private String storeError;
@@ -46,11 +47,14 @@ final class OfflineRuntime {
         syncTasks = executor("tire-offline-sync", 1);
         NativeHttpBridge initialized = null;
         String error = null;
-        if (!BuildConfig.DEBUG) error = "RELEASE_API_NOT_CONFIGURED";
+        String loopback = "127.0.0.1:" + BuildConfig.API_PORT;
+        apiOrigin = BuildConfig.DEBUG ? "http://" + loopback : BuildConfig.RELEASE_API_ORIGIN;
+        if (apiOrigin.isEmpty()) error = "RELEASE_API_NOT_CONFIGURED";
         else {
             try {
-                initialized = new NativeHttpBridge("http://127.0.0.1:" + BuildConfig.API_PORT,
-                    new EncryptedSessionStore(context, namespace + ":127.0.0.1:" + BuildConfig.API_PORT), new NativeQueryDenials(), downloads);
+                String sessionScope = namespace + ":" + (BuildConfig.DEBUG ? loopback : apiOrigin);
+                initialized = new NativeHttpBridge(apiOrigin,
+                    new EncryptedSessionStore(context, sessionScope), new NativeQueryDenials(), downloads);
             } catch (NativeFailure failure) { error = failure.code; }
         }
         http = initialized;

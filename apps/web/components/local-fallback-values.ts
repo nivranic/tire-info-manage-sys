@@ -1,5 +1,5 @@
 import type { LocalFallbackDecideRequest, LocalFallbackFailure, LocalFallbackGrant, LocalFallbackIntent, LocalFallbackResult, OfflineMember, QueryResult, TireQuery, TireFilter } from "@tire/domain-types";
-import { ApiTransportError } from "@tire/api-client";
+import { ApiTransportError, pythonWhitespace } from "@tire/api-client";
 import { OfflineError } from "./offline-crypto";
 
 export const FALLBACK_TTL_MS = 300_000;
@@ -16,6 +16,7 @@ export function validateFallbackIntent(value: unknown): asserts value is LocalFa
     || typeof value.source_id !== "string" || !/^[a-z0-9-]{1,80}$/.test(value.source_id) || !integer(value.source_access_generation)
     || !exact(value.query, ["model", "size"]) || !nonempty(value.query.model, 200) || !(value.query.size === null || nonempty(value.query.size, 80))
     || !Array.isArray(value.filters) || value.filters.length || !exact(value.failure, ["scope", "reason", "query_id"])) throw new OfflineError("OFFLINE_FALLBACK_INVALID");
+  if (typeof value.query.size === "string" && pythonWhitespace(value.query.size).replaceAll(" ", "").toUpperCase().startsWith("HL")) throw new OfflineError("OFFLINE_FALLBACK_UNSUPPORTED");
   const failure = value.failure;
   if (!(failure.scope === "api_transport" && ["api_network_unavailable", "api_timeout"].includes(String(failure.reason)) && failure.query_id === null)
     && !(failure.scope === "source_response" && ["upstream_timeout", "upstream_network_error"].includes(String(failure.reason)) && typeof failure.query_id === "string" && uuid.test(failure.query_id))) throw new OfflineError("OFFLINE_FALLBACK_INVALID");

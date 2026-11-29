@@ -9,7 +9,7 @@ from sqlalchemy import event, select, text
 from tire_api.db import GarageRevision, GarageVehicle, Snapshot, TireVariant
 from tire_api.main import create_app
 from tire_api.vehicles import VehicleSnapshot, register_vehicle_routes
-from test_core import FixtureRegistry, count, live, setup
+from test_core import FixtureRegistry, VARIANT, count, live, setup, success
 from test_lifecycle import request_for
 from test_vehicles import FixtureVehicleAdapter
 
@@ -158,6 +158,21 @@ def test_unknown_axle_size_can_be_explicitly_filled_from_selected_sku(setup):
         'expected_revision': 1, 'axle': 'front', 'variant_id': tire['id']}).json()
     assert assigned['profile']['front']['size'] == tire['size']
     assert assigned['profile']['rear']['current_variant_id'] is None
+
+
+def test_manual_hl_axle_requires_an_explicit_hl_sku(setup):
+    client, registry, _ = setup
+    registry.result = success(variants=[VARIANT, {**VARIANT, 'manufacturer_product_code': 'FIX-HL', 'hl': True}])
+    regular, high_load = live(client).json()['variants']
+    car = create(client, rear={'size': 'hl 265/40ZR20', 'current_variant_id': None})
+    route = f"/v1/garage/{car['id']}/tires"
+    assignment = {'expected_revision': 1, 'axle': 'rear'}
+
+    assert client.post(route, json={**assignment, 'variant_id': regular['id']}).status_code == 422
+    accepted = client.post(route, json={**assignment, 'variant_id': high_load['id']})
+    assert accepted.status_code == 200
+    assert accepted.json()['profile']['rear']['size'] == 'HL265/40ZR20'
+    assert accepted.json()['current_tires']['rear']['hl'] is True
 
 
 @pytest.mark.parametrize('change', [

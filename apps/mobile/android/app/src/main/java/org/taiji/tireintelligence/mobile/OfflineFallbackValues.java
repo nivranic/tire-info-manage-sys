@@ -10,8 +10,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -20,7 +18,6 @@ final class OfflineFallbackValues {
     private static final Set<String> KINDS = Set.of("tire", "vehicle_fitments", "recall_campaign", "recall_search");
     private static final Set<String> MODES = Set.of("ask", "never", "session_allow", "source_allow", "query_allow");
     private static final BigInteger SAFE = BigInteger.valueOf(OfflineFallbackGrant.SAFE);
-    private static final Pattern SIZE = Pattern.compile("([0-9]{3})/([0-9]{2})(ZR|R)([0-9]{2}(?:\\.5)?)");
     private OfflineFallbackValues() {}
 
     private static void require(boolean valid) throws NativeFailure {
@@ -101,19 +98,8 @@ final class OfflineFallbackValues {
     /** Raw TireQuery parse_size: Unicode Nd, ASCII separators/.5; retain original rim Nd spelling. */
     static String canonicalTireSize(String value) throws NativeFailure {
         require(value != null && OfflineTireCriteria.validSurrogates(value) && value.codePointCount(0, value.length()) <= 24);
-        StringBuilder digits = new StringBuilder(), original = new StringBuilder();
-        value.codePoints().forEach(cp -> {
-            if (OfflineFilterUnicode.isWhitespace(cp)) return;
-            int digit = OfflineFilterUnicode.decimalDigit(cp), upper = cp == 'r' ? 'R' : cp == 'z' ? 'Z' : cp;
-            original.appendCodePoint(upper); digits.appendCodePoint(digit >= 0 ? '0' + digit : upper);
-        });
-        Matcher match = SIZE.matcher(digits); require(match.matches());
-        int width = Integer.parseInt(match.group(1)), aspect = Integer.parseInt(match.group(2));
-        double rim = Double.parseDouble(match.group(4));
-        require(width >= 100 && width <= 455 && aspect >= 20 && aspect <= 95 && rim >= 10 && rim <= 30);
-        String originalRim = original.substring(original.lastIndexOf("R") + 1);
-        require(!originalRim.contains(".") || originalRim.endsWith(".5"));
-        return width + "/" + aspect + match.group(3) + originalRim;
+        try { return OfflineTireCriteria.normalizeSize(value); }
+        catch (IllegalArgumentException invalid) { throw new NativeFailure("OFFLINE_FALLBACK_INVALID"); }
     }
 
     static JSONObject validateIntent(JSONObject input) throws Exception {

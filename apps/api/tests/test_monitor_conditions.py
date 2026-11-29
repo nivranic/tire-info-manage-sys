@@ -84,6 +84,22 @@ def test_first_observation_and_field_filters_are_anded_with_technology(setup):
     assert client.get('/v1/notifications').json()['total'] == 2
 
 
+def test_hl_monitor_matches_only_hl_while_plain_monitor_uses_the_same_geometry(setup):
+    client, registry, _ = setup
+    ordinary = create(client, kinds=['variant_observed']).json()
+    qualified = create(client, query={**QUERY['query'], 'size': ' hl 265 /40 r20 '},
+                       kinds=['variant_observed']).json()
+    registry.result = success('mixed HL observations', [
+        {**VARIANT, 'manufacturer_product_code': code, 'hl': hl}
+        for code, hl in [('HL', True), ('STANDARD', False), ('UNKNOWN', None)]
+    ])
+    assert live(client).json()['data_state'] == 'live'
+    events = client.get('/v1/notifications').json()['items']
+    observed = {(event['rule_id'], event['identity']['manufacturer_product_code']) for event in events}
+    assert observed == {(ordinary['id'], 'HL'), (ordinary['id'], 'STANDARD'), (ordinary['id'], 'UNKNOWN'),
+                        (qualified['id'], 'HL')}
+
+
 def test_matching_fields_still_require_matching_technology_after_baseline(setup):
     client, registry, _ = setup
     rows = [variant('ACOUSTIC', 'Acoustic'), variant('NOT-ACOUSTIC', 'NON Acoustic')]

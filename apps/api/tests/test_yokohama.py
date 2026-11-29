@@ -47,9 +47,32 @@ def test_geometry_filter_preserves_zr_and_unknown_values():
     assert len(value) == 1 and value[0]['size'] == '225/40ZR18'
     assert yokohama.parse_html(document(), {'model': 'other'}) == []
     assert yokohama.parse_html(document(), {'size': 'invalid'}) == []
+    assert yokohama.parse_html(document(), {'size': 'HL225/40R18'}) == []
     body = document().replace('<td>D</td><td>A</td><td>71DB/B</td>', '<td>-</td><td>-</td><td>-</td>')
     value = yokohama.parse_html(body, {})[0]
     assert all(field not in value['facts'] for field in ('eu_fuel_class', 'eu_wet_grip', 'eu_external_noise_db', 'eu_noise_class'))
+
+
+@pytest.mark.parametrize('size,alias,service', [
+    ('295/30ZR21', '295/30R21', '105Y'),
+    ('275/35R23', '275/35ZR23', '108Y'),
+    ('315/30R23', '315/30ZR23', '111Y'),
+])
+def test_hl_query_uses_explicit_marking_and_keeps_plain_geometry_matches(size, alias, service):
+    series = size.split('/')[1][:2]
+    body = document([
+        (series, f'{size} ({service})', 'XL/RF', 'BMW', 'C', 'B', '73DB/A', '-', '-', '19000001'),
+        (series, f'HL{size} ({service})', 'XL/RF', 'BMW', 'C', 'B', '73DB/A', '-', '-', '19000002'),
+    ])
+    ordinary, high_load = yokohama.parse_html(body, {})
+    assert ordinary['size'] == high_load['size'] == size
+    assert ordinary['hl'] is None and high_load['hl'] is True
+    assert ordinary['xl'] is None and high_load['xl'] is None
+    assert high_load['facts']['source_load_marking'] == 'XL/RF'
+    assert high_load['facts']['evidence_spans']['hl'] == '(//table)[1]/tbody/tr[2]/td[2]'
+    for geometry in (size, alias):
+        assert yokohama.parse_html(body, {'size': geometry}) == [ordinary, high_load]
+        assert yokohama.parse_html(body, {'size': f'HL{geometry}'}) == [high_load]
 
 
 @pytest.mark.parametrize('before,after', [

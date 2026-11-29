@@ -283,6 +283,7 @@ def test_bounds_truncated_text_duplicate_record_and_deep_json_fail_closed():
 def test_query_url_is_metric_dimension_only_and_errors_are_safe():
     assert pirelli.build_query_url(QUERY) == pirelli.ORIGIN + pirelli.BASE_PATH + "/265_40-r20"
     assert pirelli.build_query_url({"size": "265 / 40 ZR20"}) == pirelli.build_query_url(QUERY)
+    assert pirelli.build_query_url({"size": "hl 265 / 40 ZR20"}) == pirelli.build_query_url(QUERY)
     for query, reason in [({"model": pirelli.MODEL}, "source_size_required"),
                           ({"size": "bad"}, "invalid_size"), ({"size": []}, "invalid_size"),
                           ({"model": "P ZERO", "size": "265/40R20"}, "unsupported_model")]:
@@ -309,6 +310,21 @@ def test_permitted_path_accepts_only_exact_valid_fixed_dimensions():
     assert pirelli.permitted_path(pirelli.build_query_url(QUERY))
     assert pirelli.permitted_path("https://www.pirelli.com:443" + pirelli.BASE_PATH + "/265_40-r21")
     assert pirelli.permitted_path(pirelli.ORIGIN + pirelli.BASE_PATH + "/225_45-r17.5")
+
+
+def test_hl_query_requires_a_source_declared_hl_sku_on_the_size_page():
+    query = {**QUERY, "size": "HL265/40ZR20"}
+    assert pirelli.permitted_path(pirelli.build_query_url(query))
+    assert pirelli.parse_html(excerpt(), query) == []
+
+    props, product = payload()
+    row = props["sizeList"]["ipcodes"][0]
+    row["ipcodeTechSpec"]["load"] = "HL"
+    rows = pirelli.parse_html(body(props, product), query)
+    assert len(rows) == 1
+    assert rows[0]["manufacturer_product_code"] == row["id"]
+    assert rows[0]["hl"] is True
+    assert rows[0]["facts"]["evidence_spans"]["hl"].endswith(".ipcodeTechSpec.load")
 
 
 def test_real_fixture_provenance_preserves_complete_retained_source_rows():

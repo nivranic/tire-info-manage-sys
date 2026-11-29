@@ -13,9 +13,9 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..domain import parse_size
+from ..domain import matches_size, parse_size
 
-PARSER_VERSION = "pirelli-us-pz4-flight@1.1.0"
+PARSER_VERSION = "pirelli-us-pz4-flight@1.2.0"
 MODEL = "P ZERO (PZ4)"
 ORIGIN = "https://www.pirelli.com"
 BASE_PATH = "/tires/en-us/car/catalog/product/new-p-zero"
@@ -46,7 +46,8 @@ def _dimension(size: Any) -> str:
     if not isinstance(size, str):
         raise ValueError("invalid_size")
     try:
-        metric = parse_size(size).replace("ZR", "R")
+        # Pirelli's size page groups by dimensions. HL is matched on each SKU.
+        metric = parse_size(size).removeprefix("HL").replace("ZR", "R")
     except (ValueError, TypeError, AttributeError):
         raise ValueError("invalid_size") from None
     return metric.replace("/", "_").replace("R", "-r")
@@ -458,6 +459,7 @@ def parse_html(body: str, query: dict) -> list[dict]:
         gtins = [row["facts"]["gtin"] for row in variants if "gtin" in row["facts"]]
         if len(set(codes)) != len(codes) or len(set(gtins)) != len(gtins):
             raise _error()
-        return variants
+        size = parse_size(query["size"])
+        return [row for row in variants if matches_size(row["size"], size, row["hl"])]
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError, UnicodeError):
         raise _error() from None

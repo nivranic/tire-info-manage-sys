@@ -110,6 +110,27 @@ def test_exact_normalization_does_not_erase_codes_or_order_dual_load_and_speed()
     assert selection([exact], condition('size', ' 265 /40 zr20 '))[1]['matched_count'] == 1
 
 
+def test_hl_size_filter_is_exact_with_three_valued_hl_and_geometry():
+    rows = [
+        row('HL', hl=True), row('FALSE', hl=False), row('UNKNOWN', hl=None),
+        row('CONFLICT', hl=True, facts={'source_field_conflicts': [{'field': 'hl'}]}),
+        row('WRONG_CONSTRUCTION', size='265/40R20', hl=None),
+        row('UNKNOWN_SIZE_FALSE', size=None, hl=False),
+        row('INVALID_HL', hl='yes'),
+        row('INVALID_STORED_SIZE', size='HL265/40ZR20', hl=True),
+    ]
+    selected, stats = selection(rows, condition('size', ' hl 265 /40 zr20 '))
+    assert [variant['manufacturer_product_code'] for variant in selected] == ['HL']
+    assert stats['filters'] == [condition('size', 'HL265/40ZR20')]
+    assert_counts(stats, 8, 1, 3, 4)
+
+    selected, stats = selection(rows, condition('size', '265/40ZR20'))
+    assert [variant['manufacturer_product_code'] for variant in selected] == [
+        'HL', 'FALSE', 'UNKNOWN', 'CONFLICT', 'INVALID_HL']
+    assert_counts(stats, 8, 5, 1, 2)
+    assert_counts(selection([rows[-1]], condition('size', op='is_known'))[1], 1, 0, 0, 1)
+
+
 def test_technology_is_exact_whole_text_or_whole_list_member_without_aliases():
     rows = [row('TEXT', acoustic_technology=' Acoustic '), row('MEMBER', acoustic_technology=None,
             facts={'technology_features': ['XL', 'ＡＣＯＵＳＴＩＣ']}), row('PREFIX', acoustic_technology='Acoustic Plus'),

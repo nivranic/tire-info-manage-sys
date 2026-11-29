@@ -694,8 +694,7 @@ def pytest_run(phase: str, targets: list[str], out: Path, private: Path, guard, 
                 case['reports'].append(row)
             progress({'event': 'subtest_report' if is_subtest else 'test_report',
                       'case_index': index, 'nodeid': case['nodeid'],
-                      'when': row['when'], 'outcome': row['outcome'],
-                      'duration_seconds': row['duration_seconds']})
+                      **row})
     args = [*targets, '-c', str(ROOT / 'apps/api/pyproject.toml'), '--rootdir', str(ROOT),
             '--capture=sys', '-q', '-p', 'no:cacheprovider', '-p', 'no:junitxml',
             '-o', 'log_file=', '-o', 'log_cli=false', '--basetemp', str(private / 'pytest-tmp'),

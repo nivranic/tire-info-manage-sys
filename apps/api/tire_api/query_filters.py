@@ -160,16 +160,31 @@ def _read(row: dict[str, Any], field: str) -> tuple[str, Any]:
             if not value:
                 return 'unknown', None
             return 'known', [_text(item) for item in value]
-        return 'known', _normalize_value(field, value)
+        normalized = _normalize_value(field, value)
+        # Stored variants carry the qualifier in the separate hl attribute.
+        if field == 'size' and normalized.startswith('HL'):
+            return 'invalid', None
+        return 'known', normalized
     except (ValueError, TypeError):
         return 'invalid', None
 
 
 def _matches(row: dict[str, Any], condition: dict[str, Any]) -> bool | None:
-    status, actual = _read(row, condition['field'])
+    field, op = condition['field'], condition['op']
+    status, actual = _read(row, field)
+    if field == 'size' and op == 'eq':
+        from .domain import matches_size
+        expected = condition['value']
+        size_matches = matches_size(actual, expected, True, exact_construction=True) if status == 'known' else None
+        if expected.startswith('HL') and size_matches is not False:
+            hl_status, hl = _read(row, 'hl')
+            if hl_status != 'known':
+                return None
+            if not hl:
+                return False
+        return size_matches
     if status in ('invalid', 'conflict'):
         return None
-    op = condition['op']
     if op == 'is_known':
         return status == 'known'
     if op == 'is_unknown':
@@ -178,7 +193,7 @@ def _matches(row: dict[str, Any], condition: dict[str, Any]) -> bool | None:
         return None
     expected = condition['value']
     if op == 'eq':
-        return expected in actual if condition['field'] == 'technology_features' else actual == expected
+        return expected in actual if field == 'technology_features' else actual == expected
     if op == 'gte':
         return actual >= expected
     return actual <= expected

@@ -34,7 +34,7 @@ export interface SafetyGateReport {
 export interface SafetyGateAlert {
   alert_id: string;
   case_number: string;
-  published_date: string;
+  published_date: string | null;
   source_url: string;
   fields: Record<string, string | null>;
   pictures: string[];
