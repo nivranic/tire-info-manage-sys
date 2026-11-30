@@ -137,7 +137,7 @@ def private_run(output, private_root, report, snapshot, query, expected):
     aiohttp.ClientSession = forbid_network
     require(sys.platform == 'win32', 'this_acceptance_requires_windows_job_limits')
     expected_limits = limits()
-    require(expected_limits['wall_seconds'] == 8 and expected_limits['max_concurrent'] == 2
+    require(expected_limits['wall_seconds'] == 10 and expected_limits['max_concurrent'] == 2
         and expected_limits['cpu_seconds'] == 5 and expected_limits['memory_bytes'] == 384 * 1024 * 1024,
         'production_parser_limits_changed')
     require(digest(query) == snapshot['query_key'], 'saved_query_hash_mismatch')

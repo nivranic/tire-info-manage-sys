@@ -267,7 +267,7 @@ def live_evidence(client, app, output, label, row, query):
     require(completion['state'] == 'completed', 'real_parser_not_completed')
     receipt = completion['receipt']
     require(receipt['exit_code'] == 0 and receipt['reaped'] is True and receipt['pid'] > 0, 'parser_child_not_reaped')
-    require(receipt['limits']['wall_seconds'] == 8 and receipt['limits']['max_concurrent'] == 2,
+    require(receipt['limits']['wall_seconds'] == 10 and receipt['limits']['max_concurrent'] == 2,
             'production_parser_limits_changed')
     identity = row['provenance'][0]['parser_identity']
     require(receipt['bundle_id'] == identity['bundle_id'] and receipt['deployment_revision'] == 1,

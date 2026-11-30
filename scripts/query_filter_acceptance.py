@@ -125,7 +125,7 @@ def live_run(output, report):
                         assert completion['state'] == 'completed'
                         receipt = completion['receipt']
                         assert receipt['exit_code'] == 0 and receipt['reaped'] and receipt['pid'] > 0
-                        assert receipt['limits']['wall_seconds'] == 8 and receipt['limits']['max_concurrent'] == 2
+                        assert receipt['limits']['wall_seconds'] == 10 and receipt['limits']['max_concurrent'] == 2
                         receipts.append(receipt)
                     report['receipts'] = receipts
                     report['checks'].append('real_sealed_receipts_reaped_or_valid_304_without_invented_child')

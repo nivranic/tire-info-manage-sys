@@ -142,7 +142,7 @@ def test_deployment_catalog_bounded_and_all_routes_require_history(setup):
         'hankook-us', 'michelin-cn', 'michelin-de', 'michelin-fr', 'michelin-uk', 'michelin-us',
         'nhtsa-us-recalls', 'pirelli-us', 'samr-cn-recalls', 'toyo-us', 'xiaomi-cn-vehicles',
         'yokohama-eu'}
-    assert catalog['limits']['timeout_seconds'] == 8
+    assert catalog['limits']['timeout_seconds'] == 10
     assert 'eprel' not in {row['source_id'] for row in catalog['parsers']}
     for route in ('catalog', 'status', 'runs', 'runs/missing'):
         assert client.get('/v1/reparse/' + route).status_code == 422

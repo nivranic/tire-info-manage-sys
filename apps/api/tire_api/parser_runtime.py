@@ -29,7 +29,14 @@ MAX_BODY_BYTES = 8 * 1024 * 1024
 MAX_PROTOCOL_BYTES = 12 * 1024 * 1024
 MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
-TIMEOUT_SECONDS = 8.0
+# Execution budget per parse: verified copy, spawn, protocol, parse and recheck.
+# The verified copy alone measured 2.06-2.17 s idle and completed parses reached
+# 8.5 s, so 8.0 s left no headroom. 10.0 s is the ceiling of the reviewed
+# per-source timeout SLO; going higher needs that SLO decision first.
+TIMEOUT_SECONDS = 10.0
+# Waiting for one of the MAX_CONCURRENT slots is queueing, not parsing; it gets
+# its own bound so a busy queue cannot consume the execution budget.
+QUEUE_SECONDS = 10.0
 MAX_CONCURRENT = 2
 _slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 _ROOT = Path(__file__).resolve().parent
@@ -197,7 +204,8 @@ def _run_sync(request, descriptor, cancelled, execution):
         'network_enforced': False, 'python_network_guard': True, 'limits': descriptor['limits'], 'reaped': False,
         'bundle_id': request['bundle_id'], 'input_hash': request['input_hash'],
         'execution_digest': request['execution_digest'], 'deployment_revision': request['deployment_revision']}
-    deadline = start + TIMEOUT_SECONDS
+    queue_deadline = start + QUEUE_SECONDS
+    deadline = start + QUEUE_SECONDS + TIMEOUT_SECONDS
     acquired, process, job = False, None, None
     threads, buffers, errors = [], {'stdout': bytearray(), 'stderr': bytearray()}, []
     failure = None
@@ -212,9 +220,11 @@ def _run_sync(request, descriptor, cancelled, execution):
         while not acquired:
             if cancelled.is_set():
                 raise ParserRunError('parser_cancelled')
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= queue_deadline:
                 raise ParserRunError('parser_timeout')
             acquired = _slots.acquire(timeout=0.02)
+        # The execution budget starts now: queueing cannot spend it.
+        deadline = time.monotonic() + TIMEOUT_SECONDS
         encoded = json.dumps(request, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
         if len(encoded) > MAX_PROTOCOL_BYTES:
             raise ParserRunError('parser_input_too_large')

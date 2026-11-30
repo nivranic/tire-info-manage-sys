@@ -267,7 +267,7 @@ def main():
                     receipt = result[kind + '_receipt']
                     assert type(receipt['pid']) is int and receipt['pid'] > 0
                     assert receipt['exit_code'] == 0 and receipt['reaped'] is True
-                    assert receipt['limits']['wall_seconds'] == 8 and receipt['limits']['max_concurrent'] == 2
+                    assert receipt['limits']['wall_seconds'] == 10 and receipt['limits']['max_concurrent'] == 2
                     assert receipt['limits']['memory_bytes'] == 402653184
             expect(dialog.locator('[aria-label="解析器评估详情"]')).to_contain_text('本冻结集通过')
             screenshot('desktop-real-parser-passed')

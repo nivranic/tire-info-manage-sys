@@ -145,7 +145,7 @@ def private_run(output, private_root, report):
 
     aiohttp.ClientSession = forbid_network
     expected_limits = limits()
-    assert expected_limits['wall_seconds'] == 8 and expected_limits['max_concurrent'] == 2
+    assert expected_limits['wall_seconds'] == 10 and expected_limits['max_concurrent'] == 2
     assert expected_limits['cpu_seconds'] == 5 and expected_limits['memory_bytes'] == 384 * 1024 * 1024
     report['limits'] = expected_limits
     manifest_bytes = (OLD_BUNDLE / 'manifest.json').read_bytes()

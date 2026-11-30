@@ -260,11 +260,11 @@ def test_process_concurrency_never_exceeds_two(monkeypatch, tmp_path):
                    for thread in threading.enumerate())
 
 
-def test_queue_wait_consumes_wall_budget_before_process_spawn(monkeypatch):
-    assert runtime.TIMEOUT_SECONDS == 8.0 and runtime.MAX_CONCURRENT == 2
-    # Occupied real slots make deadline expiry deterministic; shorten only this
-    # test's wait instead of spending the production eight seconds asleep.
-    monkeypatch.setattr(runtime, 'TIMEOUT_SECONDS', 0.1)
+def test_queue_wait_is_bounded_before_process_spawn(monkeypatch):
+    assert runtime.TIMEOUT_SECONDS == 10.0 and runtime.QUEUE_SECONDS == 10.0 and runtime.MAX_CONCURRENT == 2
+    # Occupied real slots make queue expiry deterministic; shorten only this
+    # test's queue wait instead of spending the production ten seconds asleep.
+    monkeypatch.setattr(runtime, 'QUEUE_SECONDS', 0.1)
     def no_process(*args, **kwargs):
         raise AssertionError('queued request must time out before spawning')
     monkeypatch.setattr(runtime.subprocess, 'Popen', no_process)
@@ -279,7 +279,8 @@ def test_queue_wait_consumes_wall_budget_before_process_spawn(monkeypatch):
         receipt = raised.value.receipt
         assert receipt['pid'] is None and receipt['exit_code'] is None and not receipt['reaped']
         assert receipt['stdout_bytes'] == receipt['stderr_bytes'] == 0
-        assert receipt['elapsed_ms'] >= runtime.TIMEOUT_SECONDS * 1000
+        # The queue bound fires; the 10 s execution budget is never touched.
+        assert runtime.QUEUE_SECONDS * 1000 <= receipt['elapsed_ms'] < 2000
     finally:
         for _ in range(held_slots):
             runtime._slots.release()
@@ -288,7 +289,7 @@ def test_queue_wait_consumes_wall_budget_before_process_spawn(monkeypatch):
 @pytest.mark.parametrize('stage', ['copy', 'environment'])
 @pytest.mark.parametrize('failure', ['timeout', 'cancelled'])
 def test_preparation_budget_stops_before_process_spawn(monkeypatch, stage, failure):
-    assert runtime.TIMEOUT_SECONDS == 8.0 and runtime.MAX_CONCURRENT == 2
+    assert runtime.TIMEOUT_SECONDS == 10.0 and runtime.QUEUE_SECONDS == 10.0 and runtime.MAX_CONCURRENT == 2
     clock, observed = {'now': 100.0}, {}
     monkeypatch.setattr(runtime, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=time.sleep))
     original_run = runtime._run_sync
@@ -425,7 +426,7 @@ def test_file_preparation_and_result_checks_stop_after_expired_io(monkeypatch, s
 @pytest.mark.parametrize('stage', ['limits', 'writer'])
 @pytest.mark.parametrize('failure', ['timeout', 'cancelled'])
 def test_preparation_budget_never_sends_go_and_reaps_child(monkeypatch, stage, failure):
-    assert runtime.TIMEOUT_SECONDS == 8.0 and runtime.MAX_CONCURRENT == 2
+    assert runtime.TIMEOUT_SECONDS == 10.0 and runtime.QUEUE_SECONDS == 10.0 and runtime.MAX_CONCURRENT == 2
     clock, observed, processes, writes = {'now': 100.0}, {}, [], []
     monkeypatch.setattr(runtime, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=time.sleep))
     original_run, original_popen = runtime._run_sync, runtime.subprocess.Popen

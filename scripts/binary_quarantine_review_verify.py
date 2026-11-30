@@ -248,7 +248,7 @@ class ParserOnlyPolicy(ChildPolicy):
         return {**snapshot, 'allowed_categories': ['managed_parser'],
                 'launch_budget': self.budget, 'reserved_launches': self.reserved,
                 'max_live_before_launch_observed': self.max_live_observed,
-                'parser_wall_seconds': 8.0, 'parser_max_concurrent': 2}
+                'parser_wall_seconds': 10.0, 'parser_max_concurrent': 2}
 
     def cleanup_owned_processes(self):
         with self._lock:
