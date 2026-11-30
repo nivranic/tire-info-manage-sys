@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import sys
 import tempfile
@@ -75,6 +76,10 @@ def run(output, report):
             'TI_OBJECT_STORE_ROOT': str(root / 'objects'), 'TI_AI_ENABLED': '0', 'TI_EMBEDDINGS_ENABLED': '0'}):
             app = create_app('sqlite:///' + (root / 'acceptance.db').as_posix())
             with TestClient(app) as client:
+                # Reviews and deployment writes require the first (admin) account.
+                registered = client.post('/v1/auth/register', json={
+                    'username': 'recall-acceptance', 'password': secrets.token_urlsafe(12)})
+                assert registered.status_code == 200, registered.text
                 previous_request = 0.0
                 queries = {'search': {'search': 'XCELLENT ROADBREAKER', 'offset': 0},
                            'campaign': {'campaign_number': '26T008000'}}
