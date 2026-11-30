@@ -72,7 +72,7 @@ def run_api(base, output):
         owned_fixture = True
         report['initial'] = before
         catalog = client.call('/v1/source-settings')
-        require(catalog['total'] == 11, 'Complete management catalog missing')
+        require(catalog['total'] == before['catalog_total'], 'Complete management catalog missing')
         by_id = {item['source_id']: item for item in catalog['items']}
         require(by_id['xiaomi-cn-vehicles']['target_kind'] == 'vehicle', 'Wrong vehicle management key')
         require(not by_id['eprel']['can_fetch'], 'Unconfigured EPREL became ready')
@@ -198,8 +198,9 @@ def serve(port, output):
         import uvicorn
         from fastapi.responses import JSONResponse
         from sqlalchemy import text
+        from tire_api import source_settings
         from tire_api.adapters import registry as installed_registry
-        from tire_api.db import UserSession, utcnow
+        from tire_api.db import User, UserSession, utcnow
         from tire_api.domain import LiveQueryRequest, digest
         from tire_api.main import create_app
         from tire_api.service import QueryService
@@ -260,8 +261,11 @@ def serve(port, output):
         database = app.state.database
         database.initialize()
         owner = str(uuid4())
+        admin = str(uuid4())
         with database.sessions() as db:
-            db.add(UserSession(id=owner, expires_at=utcnow() + timedelta(hours=2)))
+            db.add(User(id=admin, username='fixture-admin', display_name='合成验收管理员',
+                        password_hash='fixture-not-a-login', is_admin=True))
+            db.add(UserSession(id=owner, user_id=admin, expires_at=utcnow() + timedelta(hours=2)))
             db.commit()
             seeded = asyncio.run(QueryService(db, registry).execute(SOURCE, LiveQueryRequest.model_validate(QUERY), owner))
             require(seeded['data_state'] == 'live', 'Synthetic seed failed')
@@ -283,6 +287,7 @@ def serve(port, output):
                 counts = {name: db.execute(text('SELECT COUNT(*) FROM ' + name)).scalar_one() for name in names}
                 used = db.execute(text('SELECT COUNT(*) FROM fallback_consents WHERE used_at IS NOT NULL')).scalar_one()
             return {'scope': 'synthetic_source_settings', 'normal_database_used': False, 'source_id': SOURCE,
+                'catalog_total': len(source_settings._catalog(registry)),
                 'query': QUERY, 'variant_id': variant_id, 'snapshot_id': seeded['provenance'][0]['snapshot_id'],
                 'counts': counts, 'holding': registry.holding, 'used_consents': used, **counters,
                 'old_evidence_unchanged': all(current[table].get(key) == value

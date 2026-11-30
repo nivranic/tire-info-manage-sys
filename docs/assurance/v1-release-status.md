@@ -82,7 +82,7 @@ Safety Gate `1.0.1` 通过正常 API 捕获、45 条告警解析和官方 XML �
 
 同日 22:55 起，在隔离 SQLite 上使用 R8 的 API 路由和 Worker 调度入口验证现有 `TI_DISABLED_SOURCES` 配置。依次登记 5 条已到期的真实来源规则，再仅对该进程设置五站停用。状态接口 5／5 返回 `disabled`；查询 10／10 保留 `disabled` 原因，`never` 返回 `source_unavailable`，`ask` 返回 `consent_required`，均无规格或出处。新规则 5／5 返回 HTTP 422。既有任务 5／5 以 `source_unavailable`／`disabled` 结束并释放租约。DNS／外部套接字尝试为 0，原件、快照和 SKU 写入均为 0。作为对照，NHTSA 仍为 `ready`。[来源设置](../../apps/api/tire_api/source_settings.py) · [Worker 调度](../../apps/worker/monitor.py)
 
-试点环境可用同一配置停用许可未确认站点的在线采集。该配置下 `ask` 仍保留现有授权提示；业务若同时需要停用历史回退入口，可用来源管理的暂停修订并复核工作区既有历史与对外可见范围。获准后仅对相应地区启用，记录授权范围和到期日，逐站重跑正常查询、原件回读、地区 SKU 比较和 Worker。部署配置及正式权限仍待验。[来源管理回执工装](../../scripts/source_settings_acceptance.py)
+试点环境可用同一配置停用许可未确认站点的在线采集。该配置下 `ask` 仍保留现有授权提示；业务若同时需要停用历史回退入口，可用来源管理的暂停修订并复核工作区既有历史与对外可见范围。获准后仅对相应地区启用，记录授权范围和到期日，逐站重跑正常查询、原件回读、地区 SKU 比较和 Worker。2026-12-01 修复工装的两处陈旧假设（目录总数硬编码 11、夹具只建匿名会话）后在 `369dde5` 上复跑 **6／6** 通过，合成夹具无外部请求、无真实子进程、旧证据未变；部署配置及正式权限仍待验。[复跑回执](evidence/source-settings-acceptance-2026-12-01.md) · [来源管理回执工装](../../scripts/source_settings_acceptance.py)
 
 | 本轮回执 | 字节数 | SHA-256 |
 | --- | ---: | --- |
