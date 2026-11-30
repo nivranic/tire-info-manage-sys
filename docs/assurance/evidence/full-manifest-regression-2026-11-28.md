@@ -851,3 +851,19 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `source-before.json`／`source-after.json` | 155,597 | `6a2d2de9e0c8280de23abe530af72a04e2167264dee9b69b712514c8a5dc4d65` |
 | `selfcheck.json` | 2,019 | `54e8dea2cb6f15cac1f15182fe3cf64ee4b5ee3abef93c75c377337c091e7acf` |
 | 单模块复跑 `result.json` | 22,534 | `220127d2cb74b518523842b72ecdeb5ae2db4dfff42253ceb346294296174a3a` |
+
+## 2026-12-01 R16 修订后的默认全量全绿
+
+00:20–02:32 在 `d9903f3`（预算修订已提交）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-bc2451/`。6,138 项全部结束，终态 **6,077 通过、0 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **0／0**，分类 `raw_verdict_preserved` 且 `not_a_full_suite_pass` 为 false。`sources_stable`、`resources_closed`、只读备份未变均为 true，874 项受管源码首尾摘要一致（`b4c0ee22abeb10f1017da0593f70d08efd207c481c556ae6c226aa1c1ffbfa3d`），守卫意外拒绝与真实 Provider／接收端调用 0，369 个子用例全部通过。全程 2 小时 11 分，是 R8（6,072／0／61／0）之后第一轮零失败的默认全量。
+
+同一轮 1,398 个测试库共 309 条解析执行记录：308 条 `completed`，1 条 `failed/vehicle_pdf_revision_unreviewed`（负向路径的预期拒绝）。308 条已完成回执的 `elapsed_ms` 为最小 2,203、中位 **2,969**、P90 3,062、P95 **3,110**、P99 3,288、最大 **5,000** ms，≥7,000 ms 为 0。与 R13 的 282 条（中位 4,813、P95 7,578、8 条 ≥8,000）相比整体显著下移；需注明两轮负载条件不同（R13 有外部并发项目，本轮基本空闲），不是受控 A/B，只作同一预算边界的分布记录。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,598 | `fe4d4f46c4249f6f5cd70a9c55247b6b771c9507c380c88526535bd4d710d135` |
+| `progress.jsonl` | 4,306,635 | `2c13c8dc27dc85d79b5dd1bc0d9843bda1c0b0403c7be1b43b0f9d7676b27177` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `b4c0ee22abeb10f1017da0593f70d08efd207c481c556ae6c226aa1c1ffbfa3d` |
+| `selfcheck.json` | 2,019 | `8d7e7dfe28cc679dd7ed1cf67d27c96ffb968794da483a5304c85d3cf830516a` |
+| `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
+| 解析回执分布 | 472 | `97b21518d9374ae8d1db35f0a16686ea60da7dd38f1ed52b25dc989976b1bd40` |

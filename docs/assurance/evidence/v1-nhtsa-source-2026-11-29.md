@@ -69,3 +69,11 @@
 香港时间 09:59，以当前 `main` `a9f411c` 的隔离 SQLite API 走正常入口再次查询 `23T001000`。在线查询返回 `live`、1 条记录，HTTP 往返 **8.38 s**（含来源传输、隔离解析、入库与响应序列化），来源 URL 为官方公告 API。随后读取该快照原件，HTTP 200，正文 1,331 B，内容 SHA-256 `55224320949fd5925732a09a4b1a7f8be07607771419ea50dce279a3b0258076`，与来源绑定摘要一致；Parser 为 `nhtsa-campaign@1.0.0`，隔离 bundle `15fb8563…`。
 
 同一时段默认全量在运行。该结果表明同一 8.0 s 解析预算下，小载荷来源仍可完成；Safety Gate 1,126 份周报索引的失败集中在准备与启动开销边界。回执摘要 1,129 B，SHA-256 `ec9bca877c17ffbd0ac579ef8ab036f64e88a02d1e98cdfc5e1d17b045ad7b03`。
+
+## 2026-12-01 预算修订后的入口复核
+
+香港时间 00:3x，用项目虚拟环境的 aiohttp 直接请求生产适配器使用的入口 `https://api.nhtsa.gov/recalls/campaignNumber?campaignNumber=23T001000`，返回 HTTP 200、正文 **1,331 B**，与 2026-11-29 记录的原件字节数一致。同一轮以错误的 `recallsByRecallNumber?recallNumber=` 形式请求会得到 403 `{"message":"Missing Authentication Token"}`；这是路由不匹配，不代表凭据缺失，后续复核不要据此判定鉴权。
+
+随后运行独立脚本 `scripts/recall_parser_acceptance.py`（不在默认清单内）。真实公告入口返回 `live`；重放运行 `POST /v1/reparse/runs` 返回 201，应用侧记录 **5,886 ms**（含真实子进程解析），仍在修订后的 10 s 预算内。脚本在 `historical_replay_and_review` 步骤对 `/v1/reparse/runs/{id}/reviews` 得到 403 而中止，未产出完整回执；失败点是评审授权路径，不是解析，也未定位到与本次预算修订相关的改动。该脚本的期望值与当前评审策略的差异待单独核对。
+
+本轮没有取得新的隔离解析 `elapsed_ms` 回执；预算修订后的解析分布以 R16 的 308 条已完成回执为准（中位 2,969 ms、P95 3,110 ms、最大 5,000 ms）。
