@@ -839,7 +839,7 @@ R12／R13 的失败面在本轮全部转绿：PDF 索引 8 项全过；车型二
 
 21:02–23:50 以同一修订源码（含修正后的部署目录断言）再跑默认全量，槽 `.artifacts/v1-f4fc82/`。6,138 项全部结束，终态 **6,076 通过、1 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 3／1，`sources_stable`、`resources_closed`、只读备份未变均为 true，守卫意外拒绝与真实 Provider／接收端调用 0。全程 2 小时 48 分。
 
-唯一失败为 `test_recall_parser_releases.py:160` 的 `assert all(row['data_state'] == 'live')`，发生在 A→B→A 部署切换后重新查询时，耗时 57.6 秒：有查询未返回 `live`。该用例在 R14 与 R12／R13 均通过；并发压力停止后单独复跑该模块为 **16／16 通过**、退出码 0（3.7 分钟，`result.json` 22,534 B、SHA-256 `220127d2cb74b518523842b72ecdeb5ae2db4dfff42253ceb346294296174a3a`），与 R12／R13 的负载敏感失败同类，未定位到产品缺陷。
+唯一失败为 `test_recall_parser_releases.py:160` 的 `assert all(row['data_state'] == 'live')`，发生在 A→B→A 部署切换后重新查询时，耗时 57.6 秒：有查询未返回 `live`。该用例在 R14 与 R12／R13 均通过；R14／R15 期间同机另有一个 19:01 启动的独立自动化进程，单独复跑该模块为 **16／16 通过**、退出码 0（3.7 分钟，`result.json` 22,534 B、SHA-256 `220127d2cb74b518523842b72ecdeb5ae2db4dfff42253ceb346294296174a3a`），与 R12／R13 的负载敏感失败同类，未定位到产品缺陷。
 
 R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车型二进制解析失败面，在 R14／R15 两轮均未复现。R15 之后只删改 `test_parser_runtime.py` 中一处注释并同步 `REVIEWED` 摘要（行为未变），以最终字节复跑 `test_parser_runtime.py` 为 **49／49 通过**、runner 退出码 0（`result.json` 23,676 B、SHA-256 `6cf907aac862ae4a9df2139cabc91c80e668c9b4133b47b001eb75aaf591ea7e`）。
 
