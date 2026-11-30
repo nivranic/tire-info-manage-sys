@@ -784,3 +784,36 @@ R9 的分页检索第 50、51 项仍为失败。R10 的第 7–10 项仍记录�
 | `selfcheck.json` | 2,019 | `4173d9f71783e7ab49d56da9969c33c11306fd040ce3518b6d4962873e774388` |
 | `privacy-selfcheck.json` | 754 | `55c69a7b4affc2ef149b8feb53003e7036c87890eb30f68b23586a284843c91b` |
 | `privacy-selfcheck-junit.xml` | 992 | `1f534743c4ecbd4fb8b64c6103a8bbde1e060cdcbdb5e1ab99fde6d150e80927` |
+
+## 2026-11-30 R13 同源默认全量（外部并发负载下）
+
+香港时间 13:05–16:20，在同一 `main` `a9f411c` 工作区源码上再执行一次完整默认清单，仍未传 `--targets`，槽 `.artifacts/v1-1504c0/`。`nodeids.json` 与 R12 字节一致（1,110,733 B、SHA-256 `25c6d45126b1d8f0eedbdafe6c07dd43adf15305fb60e0d3b1863e675532d5a1`），214 个模块的 6,138 个唯一用例全部结束并写出 teardown。终态为 **6,058 通过、19 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**，分类为 `raw_verdict_preserved`。369 个子用例通过，874 项受管源码首尾一致，只读备份未变，资源关闭，守卫意外拒绝与真实 Provider／接收端调用均为 0。
+
+本轮与 R12 的差别只在负载来源：R12 与本轮客户端浏览器复验并行，R13 期间同机另有独立项目的 pytest 套件并发（14:57 出现过同步代理测试进程，见槽内 `external-load.json`，14,465 B、SHA-256 `0c4e6df8a3182023b2b94207147fe411553015f8f70c178cab88348035cd06bb`），桌面 CPU 占用约 19%。19 项失败全部集中在解析子进程相关的车型二进制模块，且都是采纳或夹具的解析请求未能完成：
+
+| 报告位置 | 用例 | 数量 | 现象 |
+| --- | --- | ---: | --- |
+| `test_vehicle_binary_approval.py:314` | `test_review_and_later_consumption_recheck_original_q_not_only_new_hash` #5419–5421 | 3 | 采纳返回 `vehicle_source_fetch_failed`，未给出 `vehicle_raw_integrity_failed` |
+| `test_vehicle_binary_approval.py:55`／`:58` | 同上 #5425–5428 与 `test_current_head_damage_cannot_be_hidden_by_valid_selected_snapshot` #5518–5519 | 6 | 基线采纳未达 `live`，或损失未落到 `source_quality_quarantined` |
+| `test_vehicle_binary_consumers.py:80` | `test_binary_selected_damage_fails_before_policy_and_never_returns_partial_list` #5513、#5515（setup） | 2 | 夹具采纳未返回 `live` |
+| `test_vehicle_binary_dispatch.py:65` | `test_binary_frozen_values_cannot_be_laundered_through_same_source_text_snapshot` 等 #5565–5568（setup） | 4 | 采纳结果无 provenance，夹具取索引时 `IndexError` |
+| `test_vehicle_binary_garage_offline.py:139` | `test_integrity_damage_precedes_copy_reads_noops_and_all_revision_writes` 等 #5575、#5586（setup） | 2 | 夹具采纳断言失败 |
+| `parser_runtime.py:368` | `test_reconstructed_old_nine_keeps_json_and_rejects_pdf` #5820 | 1 | 监督器汇总后抛出 `ParserRunError` 的出口，报告类型 `Failure` |
+| `test_vehicle_pdf_runtime.py:78` | `test_pdf_errors_cross_only_as_fixed_safe_codes` #5823 | 1 | PDF 错误码断言 |
+
+17 项对应 `parser_executions` 中无回执的 `not_started` 行，错误码统一为 `vehicle_source_fetch_failed`：`adapter.fetch()` 在隔离解析阶段抛错后被 API 归一化到该错误，回执因此为空。只读汇总本轮 1,398 个测试库中的 282 条已完成解析回执，`elapsed_ms` 中位数 **4,813 ms**、P90 6,907 ms、P95 **7,578 ms**、P99 8,266 ms、最大 8,516 ms，而监督预算固定为 **8,000 ms**（`TIMEOUT_SECONDS`）。同一时段提交的 17 次失败解析没有任何回执，与预算被前置换算耗尽一致。[前置开销与分布](v1-parser-copy-timing-2026-11-29.md#2026-11-30-r13-解析前置开销与-elapsed-分布)
+
+并发负载停止后，以同一源码单独复跑本轮失败的 5 个模块（`test_vehicle_binary_approval.py`、`test_vehicle_binary_consumers.py`、`test_vehicle_binary_dispatch.py`、`test_vehicle_binary_garage_offline.py`、`test_vehicle_pdf_runtime.py`），**136 个用例全部通过、0 失败、0 跳过**，runner 退出码 0，`sources_stable` 与 `resources_closed` 均为 true。`result.json` 为 23,137 B，SHA-256 `80b55438ed51c9ffa8fae214cf062bd01978a112179f31233b6b0c9149c65664`。
+
+同一源码在两轮不同负载下分别为 8 项与 19 项失败，失败项互不相同，而单独复跑均全绿；结合 8.0 s 固定预算与每次解析约 2.1–2.7 s 的空闲前置拷贝／校验开销，本轮把结论收敛为「解析预算边界不足以吸收桌面并发负载」，**未修改产品源码**，修订方案与实测见解析前置开销一节。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,602 | `009331126c09f118d1fbb89a433a019a0668914624eb7a026c8ade1aa9670c2f` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `progress.jsonl` | 4,308,903 | `f047d627a30421f0ac0f4b82293de3064afc9058d4a92232d1cd3774a9a3dd6c` |
+| `nodeids.json` | 1,110,733 | `25c6d45126b1d8f0eedbdafe6c07dd43adf15305fb60e0d3b1863e675532d5a1` |
+| `source-before.json`／`source-after.json` | 155,597 | `12e2ec6388bb0c55af3318a5f50ba99733d49caccb1b743afb9cfe1f9c9411de` |
+| `bootstrap.json` | 2,949 | `897f7c7f13c44566037c5ad591148afbfbf6163c391ee9adce3b334e467623a7` |
+| `selfcheck.json` | 2,019 | `274292f17059657daa8090363db4b5eb6cb22e744001b753107b2a6cbc17d1ee` |
+| `privacy-selfcheck.json` | 754 | `d2b5705a2bc919c93a6b7b11d446451c8d91bff963dbc9c905b1fe598cc109e8` |
