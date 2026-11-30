@@ -18,7 +18,7 @@
 
 ## 失败项与产品边界
 
-`report_acceptance.py` 与 `knowledge_acceptance.py` 都在 `POST /v1/ai/evidence-packs` 返回 **422**，`detail = "证据包过大，请缩小版本或场次范围；不会静默截断证据"`（[上限检查](../../../apps/api/tire_api/ai_evidence.py#L814)，阈值为 `stable_json(content)` 的 44,000 字节）。两者都用同一条真实韩泰查询的多个变体组包：报告验收用 2 个变体，知识验收用精确检索返回的全部 2 个变体。
+`report_acceptance.py` 与 `knowledge_acceptance.py` 都在 `POST /v1/ai/evidence-packs` 返回 **422**，`detail = "证据包过大，请缩小版本或场次范围；不会静默截断证据"`（[上限检查](../../../apps/api/tire_api/ai_evidence.py#L814)，阈值为 `stable_json(content)` 的 44,000 字节）。两者都用同一条真实韩泰查询的多个变体组包：报告验收用 2 个变体，知识验收用精确检索返回的全部 2 个变体。同日已把两个脚本改为按界面实际行为取单个变体成包，并显式断言两变体 422 的边界，见下节复跑。
 
 用同一真实韩泰查询（`Ventus S1 evo3`／`205/45R17`，返回 2 个 SKU）逐项复现：
 
@@ -31,9 +31,27 @@
 
 **本轮未修改产品上限，也未把脚本改成单 SKU**：提高上限会改变送入模型的证据规模，属于产品决策；把验收改成单 SKU 会掩盖该边界。另需注意 `report_acceptance.py` 的其余断言（三种导出格式、PDF 中文与 SKU 文本、无副作用）尚未在本轮验证。
 
+## 修正后复跑
+
+两脚本的组包改为取第一个变体（`selected = variants[:1]`／`references[:1]`），并保留一条边界断言：同一查询的两个变体必须返回 422 且 `detail` 含"证据包过大"。这样既覆盖现有界面的单引用路径，也把上限行为固定为回归项；上限若调整，断言会先失败提醒复核。
+
+| 脚本 | 退出码 | 检查 | 关键回执 |
+| --- | ---: | ---: | --- |
+| `report_acceptance.py` | 0 | 8 | 三种格式导出全部校验：Markdown 61,510 B、HTML 78,795 B、PDF 150,827 B／33 页；`model_calls = 0` |
+| `knowledge_acceptance.py` | 0 | 7 | SQLite FTS5 检索、2 个变体身份一致、证据包指纹 `f9cc3235…` |
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `acceptance.json`（报告） | 1,141 | `f241148995ecdf2e99190eea7471f031f3b3d2e4766e8b44e77b387827839fa5` |
+| `hankook-evidence.md` | 61,510 | `e2e0531de53bb0df7973e4a838e4b13a4d47a3a2a0e8edb8baf46ce4b1e1b3d3` |
+| `hankook-evidence.html` | 78,795 | `e07dc5ed978af11b64dc57372182ff75e2e36789774425c4a1e81ce26c8d51d3` |
+| `hankook-evidence.pdf` | 150,827 | `5094f2b953df74a85dcb33340f516fd87ce41a7a87d22d25e5c5b8ceeaf7c4ce` |
+
+多 SKU 报告／分析仍不可用；是否支持由产品决定，届时先做字段分辨材料去重，再考虑提高上限。
+
 ## 待决策
 
-- 提高 44,000 B 上限，或在选择多个 SKU 时提示并按单 SKU 分批；两者都需评估模型上下文与费用。
+- 是否支持多 SKU 报告／分析：先去重字段分辨材料，其次才提高 44,000 B 上限；两者都需评估模型上下文与费用。
 - 决定后重跑 `report_acceptance.py` 与 Web 报告路径，并补三种导出的回执。
 
 ## 追加测量：证据包体积构成

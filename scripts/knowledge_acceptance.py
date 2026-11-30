@@ -40,8 +40,12 @@ def main():
             words = search(client, text='Ventus', filters={'source_id': 'hankook-us'})
             assert {r['reference']['variant_id'] for r in words['items']} == ids
             assert any(s['state'] == 'succeeded' and 'fts' in s['name'].lower() for s in words['stages'])
+            references = [row['reference'] for row in exact['items']]
+            # 44,000-byte pack limit: one variant is accepted, both are rejected.
+            over = client.post('/v1/ai/evidence-packs', json={'mode': 'history', 'references': references})
+            assert over.status_code == 422 and '证据包过大' in over.json()['detail'], over.text
             prepared = client.post('/v1/ai/evidence-packs', json={'mode': 'history',
-                'references': [row['reference'] for row in exact['items']]})
+                'references': references[:1]})
             assert prepared.status_code == 200
             pack = prepared.json()['pack']
             assert pack['data_state'] == 'local_snapshot' and pack['privacy_class'] == 'public'
@@ -55,7 +59,7 @@ def main():
             'engine': exact['index']['engine'], 'variants': len(ids), 'pack_fingerprint': pack['fingerprint'],
             'scope': 'real online source then explicit historical retrieval in temporary SQLite; zero model calls',
             'checks': ['exact_identity', 'actual_full_text_search', 'historical_state', 'precise_reference_to_pack',
-                       'no_capture_snapshot_or_model_side_effect', 'restart_search']}))
+                       'no_capture_snapshot_or_model_side_effect', 'restart_search', 'pack_limit_boundary_422']}))
 
 
 if __name__ == '__main__':
