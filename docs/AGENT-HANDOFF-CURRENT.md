@@ -43,6 +43,8 @@ R14（18:48–21:00）**6,076／1／61／0**：唯一失败是 `test_reparse.py:
 
 R17 交付前复跑：03:14–05:10 在 `009582e` 上执行默认全量，**6,077／0／61／0**（runner／pytest 均 0，1 小时 56 分，1,398 个测试库 309 条解析记录中 308 条完成回执中位 2,657 ms、最大 3,187 ms），连续第二轮零失败。[R17](assurance/evidence/full-manifest-regression-2026-11-28.md#2026-12-01-r17-交付前源码上的零失败默认全量)
 
+离线验收巡检：`test_event`、`vehicle_quality`、`garage`、`object_store`、`research` 五项通过；`report_acceptance.py` 因证据包 **44,000 B 上限**在 2 个 SKU 时返回 422（单 SKU 可生成，响应 71,638 B），已记录为待产品决策的边界，未改产品上限。[巡检回执](assurance/evidence/v1-acceptance-sweep-2026-12-01.md)
+
 来源管理工装修复：`source_settings_acceptance.py` 的目录总数硬编码 11（现为 18）与匿名会话（写路径已要求管理员）两处陈旧假设已修，`369dde5` 上合成夹具复跑 **6／6** 通过，无外部请求、无真实子进程。[回执](assurance/evidence/source-settings-acceptance-2026-12-01.md)
 
 受控负载复验：02:41–03:11 在 4 个忙循环（20 逻辑处理器，CPU 59%–72%）下复跑 R12／R13 的 5 个车型二进制模块加 `test_parser_runtime.py`，**185／185 通过**；179 条解析回执中位 2,891 ms、P95 3,312 ms、最大 3,969 ms，无 ≥7,000 ms 样本。[受控负载](assurance/evidence/v1-parser-copy-timing-2026-11-29.md#2026-12-01-受控-cpu-负载下的解析预算复验)
