@@ -817,3 +817,37 @@ R9 的分页检索第 50、51 项仍为失败。R10 的第 7–10 项仍记录�
 | `bootstrap.json` | 2,949 | `897f7c7f13c44566037c5ad591148afbfbf6163c391ee9adce3b334e467623a7` |
 | `selfcheck.json` | 2,019 | `274292f17059657daa8090363db4b5eb6cb22e744001b753107b2a6cbc17d1ee` |
 | `privacy-selfcheck.json` | 754 | `d2b5705a2bc919c93a6b7b11d446451c8d91bff963dbc9c905b1fe598cc109e8` |
+
+## 2026-11-30 R14 解析预算修订后的默认全量
+
+18:48–21:00 在预算修订后的源码上执行默认全量（未传 `--targets`，槽 `.artifacts/v1-975da6/`）。修订内容为 `TIMEOUT_SECONDS` 8.0 → 10.0、新增 `QUEUE_SECONDS = 10.0` 并把取槽等待移出执行预算，详见[前置开销与修订](v1-parser-copy-timing-2026-11-29.md#2026-11-30-r14-解析预算与取槽边界修订)。6,138 项全部结束，终态 **6,076 通过、1 失败、61 条件跳过、0 未完成**，runner 退出码 3，`sources_stable` 与 `resources_closed` 均为 true，874 项受管源码首尾摘要一致（`60c0745890b233c5ba559692d7d6dfb25816c30a1373ae932f5d6e2875cd436f`）。全程 2 小时 12 分，比 R13 的 3 小时 15 分缩短约一小时，差额主要来自不再反复等待 8 秒超时。
+
+唯一失败是 `test_reparse.py:145` 的部署目录断言仍期待 `timeout_seconds == 8`，与修订后的 10 不符（`Failure`，报告按隐私契约省略消息）。该断言属本次修订遗漏；修正为 10 后单独复跑 `test_reparse.py` 为 **34／34 通过**、退出码 0（`result.json` 22,516 B、SHA-256 `9f2c4082af7ec86f80137e205d018fd316fa0b108b50bc91659506612715f680`）。
+
+R12／R13 的失败面在本轮全部转绿：PDF 索引 8 项全过；车型二进制的 approval、consumers、dispatch、garage_offline 与 `test_vehicle_pdf_runtime.py` 均无失败；`parser_runtime.py:368` 的监督器出口未再出现。修复该断言后以同一源码重跑 R15，终态见下节。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,599 | `d40c64e8c668a3ce59bf44e75faab32c3a1ed88f2f265aa6a05256ccbc3ea57a` |
+| `progress.jsonl` | 4,306,682 | `054f118b3dae9a5d71c46ff885abbf55d139d2b33038a446d136c2d05942e8f6` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `60c0745890b233c5ba559692d7d6dfb25816c30a1373ae932f5d6e2875cd436f` |
+| `selfcheck.json` | 2,019 | `2f68eabebb88f502840efbc7c76acd63df5f9ccda5b519288bae686f792d2677` |
+| 单模块复跑 `result.json` | 22,516 | `9f2c4082af7ec86f80137e205d018fd316fa0b108b50bc91659506612715f680` |
+
+## 2026-11-30 R15 修订后的干净默认全量
+
+21:02–23:50 以同一修订源码（含修正后的部署目录断言）再跑默认全量，槽 `.artifacts/v1-f4fc82/`。6,138 项全部结束，终态 **6,076 通过、1 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 3／1，`sources_stable`、`resources_closed`、只读备份未变均为 true，守卫意外拒绝与真实 Provider／接收端调用 0。全程 2 小时 48 分。
+
+唯一失败为 `test_recall_parser_releases.py:160` 的 `assert all(row['data_state'] == 'live')`，发生在 A→B→A 部署切换后重新查询时，耗时 57.6 秒：有查询未返回 `live`。该用例在 R14 与 R12／R13 均通过；并发压力停止后单独复跑该模块为 **16／16 通过**、退出码 0（3.7 分钟，`result.json` 22,534 B、SHA-256 `220127d2cb74b518523842b72ecdeb5ae2db4dfff42253ceb346294296174a3a`），与 R12／R13 的负载敏感失败同类，未定位到产品缺陷。
+
+R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车型二进制解析失败面，在 R14／R15 两轮均未复现。R15 之后只删改 `test_parser_runtime.py` 中一处注释并同步 `REVIEWED` 摘要（行为未变），以最终字节复跑 `test_parser_runtime.py` 为 **49／49 通过**、runner 退出码 0（`result.json` 23,676 B、SHA-256 `6cf907aac862ae4a9df2139cabc91c80e668c9b4133b47b001eb75aaf591ea7e`）。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,600 | `8aacf9123f4dbe2a47f04975bf3c8d3789c73e3e617e21fdb95ed1f701f795c8` |
+| `progress.jsonl` | 4,306,873 | `68d5f8475851d9ad430510716bc9b4a4ee007f6e9587eece2e9a1df0a3f79f5c` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `6a2d2de9e0c8280de23abe530af72a04e2167264dee9b69b712514c8a5dc4d65` |
+| `selfcheck.json` | 2,019 | `54e8dea2cb6f15cac1f15182fe3cf64ee4b5ee3abef93c75c377337c091e7acf` |
+| 单模块复跑 `result.json` | 22,534 | `220127d2cb74b518523842b72ecdeb5ae2db4dfff42253ceb346294296174a3a` |

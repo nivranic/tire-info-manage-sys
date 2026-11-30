@@ -131,3 +131,23 @@ R13 默认全量（`a9f411c`，13:05–16:20）在桌面并发负载下出现 19
 | --- | ---: | --- |
 | `parse-elapsed.json` | 320 | `3d94ea4a06a9a5840965d3fa38a2c34eeee6265da0ab00fae4db274daae2edfe` |
 | `parse-overhead.json` | 997 | `c3a2beb6ffa21f59461c556f82e0a752fb24243fccd5919179fe9081808e3368` |
+
+## 2026-11-30 R14 解析预算与取槽边界修订
+
+R12／R13 两轮默认全量的失败都收敛到解析监督的固定 8.0 s 预算：空闲机器上单次解析的前置拷贝／校验已占 2.06–2.17 s，R13 内 282 条已完成回执的 elapsed P95 为 7,578 ms、最大 8,516 ms，预算没有余量；取槽等待又与执行共用同一截止时间，并发排队会直接消耗解析时间。本轮按最小改动修订：
+
+- `parser_runtime.py`：`TIMEOUT_SECONDS` 8.0 → **10.0**（10 s 是发布表「来源超时 每源 5–10 s」的上限，继续提高需先改该 SLO）；新增 `QUEUE_SECONDS = 10.0`，取槽等待使用独立的队列截止时间，执行预算在取得槽位后才开始计时。
+- `test_parser_runtime.py`：常量断言同步为 10.0／10.0／2；原「队列等待消耗墙钟预算」用例改为「队列等待有独立上限」，断言队列超时发生在派生子进程之前、且未动用执行预算。
+- 七个验收脚本（字段权威、身份、倍耐力、查询筛选、来源设置、金标浏览器、二进制隔离复核）的 `wall_seconds` 期望值同步为 10。
+- `scripts/regression_children.py` 的 `REVIEWED` 更新 `parser_runtime.py` 与 `test_parser_runtime.py` 的重算摘要，受管源码边界随评审内容一起更新。
+
+验证：`--targets` 运行 `test_parser_runtime.py`、`test_parser_bundles.py`、`test_vehicle_pdf_runtime.py` 共 **99／99 通过**，退出码 0，`sources_stable` 与 `resources_closed` 均为 true（`result.json` 24,055 B、SHA-256 `a843de601f8507bb2dc9d88a6c7af24d9a494c14fd696268e3ba807d41527a91`）。修订前后的默认全量对比见 [R14 终态](full-manifest-regression-2026-11-28.md#2026-11-30-r14-解析预算修订后的默认全量)。
+
+策略变化会使命中旧 limits 的封存包失效：只读复验 `apps/api/data/parser-bundles` 的 15 个封存包，全部返回 `parser_bundle_policy_incompatible`（回执 1,919 B、SHA-256 `3227006d1822d4f50708d712380ff096a5e87bd5ad54374f002e4ef69eec185a`）。随后用 `seal_deployed_bundle()` 按新策略封存得到 `f90b6b78…`（208 个文件、`wall_seconds = 10.0`），在两个本机存储中复验均通过：仓库根 `data/parser-bundles` 13 个包中 1 个通过、12 个旧包失效；`apps/api/data/parser-bundles` 16 个包中 1 个通过、15 个旧包失效（复验回执 3,963 B、SHA-256 `7a0a97b4bc53f8763d41d39e56eb4c1d11d5ec09831cd70eb682cb78df5ec331`）。正式分发应在打包阶段重新封存，本机旧包不影响发布结构。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| 解析专项 `result.json` | 24,055 | `a843de601f8507bb2dc9d88a6c7af24d9a494c14fd696268e3ba807d41527a91` |
+| 封存包策略复验（修订前） | 1,919 | `3227006d1822d4f50708d712380ff096a5e87bd5ad54374f002e4ef69eec185a` |
+| 重新封存后双存储复验 | 3,963 | `7a0a97b4bc53f8763d41d39e56eb4c1d11d5ec09831cd70eb682cb78df5ec331` |
+| 最终字节解析运行时复跑 | 23,676 | `6cf907aac862ae4a9df2139cabc91c80e668c9b4133b47b001eb75aaf591ea7e` |
