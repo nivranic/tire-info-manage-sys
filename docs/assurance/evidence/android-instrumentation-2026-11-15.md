@@ -109,3 +109,15 @@ Release AAB 使用测试用 HTTPS origin。读取 DEX 核对配置，包内有 4
 | 复跑与签名 `build-result.json` | 860 | `65f76d43440aec5d42a9ceaa8e52c72159f86e81ecc8aae34dcb65adf202da5b` |
 
 确认本轮专用 Java 进程均已退出并复核包与回执摘要后，清理隔离源码副本、下载件、私有 Gradle 缓存、测试密钥和签名包，共 34,067 个文件、2,353,459,367 B。
+
+## 2026-11-30 R12 Android 16 模拟器 instrumentation
+
+当前 `main` `a9f411c` 的移动前端由 Vite 生产构建并经 Capacitor 同步，使用 OpenJDK 21.0.2 与 Gradle 8.14.3 构建 `assembleOfflineQa` 和 `assembleOfflineQaAndroidTest`。Gradle 分发包从镜像取得，字节 224,584,249 B，SHA-256 与官方 `ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c` 一致。构建 105 个任务、退出 0。
+
+本轮专用 AVD `v1qa31d427` 为 Android 16／API 36（google_apis x86_64），无窗口启动、独立 ADB 服务端口 15037、`-wipe-data`。应用 APK 12,231,879 B／`09a7c96c982c9caa1028821e88a459a1be9cc9c6d35918494832e0aa666a28ad`，测试 APK 1,016,748 B／`9be248faf61f2a320a3e244a8aaf74871f3b8d11ad5b8b84b6cc757daab4f54c`，安装字节与构建一致。仪器执行为 **177 通过、0 失败、0 跳过**，耗时 143.606 秒，`INSTRUMENTATION_CODE` 为 `-1`。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `instrumentation.txt` | 129,895 | `43d5f45e6d0a70abb13fd4b5f295cfeaa84c34df2187afaae35295e25f4920e2` |
+
+测试后两个包均已卸载，模拟器与 15037 ADB 服务关闭，本轮 AVD 已删除；用户既有 AVD 未操作。

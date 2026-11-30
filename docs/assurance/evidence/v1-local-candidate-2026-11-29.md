@@ -288,3 +288,11 @@ R11 在 R10 上更新 `apps/api/tire_api/parser_bundles.py` 和 `scripts/wcag_co
 | `scripts/native_desktop_core_qa.mjs` | b6fe78062a1a942b8d3495617eb2ceb307af950cbb9c898487ff118c4b43df56 |
 | `scripts/su7_candidate_qa.py` | 2b24439a19d98af7870d7470e320367f71b20a42144bf7c5bc899e05624274f3 |
 | `scripts/wcag_core_flows_web_qa.mjs` | 57e0bb351fa23a4e074ca39d7d0a6d74daa26fb2c6202341f2115a6701994eb2 |
+
+### 2026-11-30 R12 SU7 核心链路浏览器复验
+
+以当前 `main` 的生产 Web 构建（ID `8bda820a…`）和隔离 SU7 夹具（字节固定的官方 PDF 与倍耐力美国目录回放），Chrome `158.0.8127.38` 经正常界面完成 **9／9** 检查：
+
+1. 合成账户注册并登录；2. 首代 SU7 Max 与「20英寸运动轮毂 · 选配」；3. 前轴 `245/40R20`、后轴 `265/40R20`；4. 车型原件面板显示 3,240,150 字节与 SHA-256 `0ab99809…`；5. 「将此配置存入车库」后车库读回两轴；6. 倍耐力 `P ZERO (PZ4)` `265/40ZR21` 查询返回 8 条规格，其中 `3791000`、`3973300` 两条同尺寸独立料号；7. 将两条加入比较后为两列同尺寸规格；8. 关注一条规格后在关注页读回 `265/40R21`；9. 启用尺寸 `265/40ZR21` 的兴趣，经夹具受控变更与再次正常查询后产生 **1 条**私人通知。
+
+`result.json` 为 3,176 B，SHA-256 `fbd34116f1cc4e4016ec4d4bbb88a9d952defa7db133211a53573e92fdc1b382`。浏览器工装 `scripts/su7_core_browser_qa.mjs` 为 25,970 B，SHA-256 `49758441114d7dd8b6f4d968f768b92fd2502cc64c8bd4b5dec35477d34d650d`。年款、精确原配 SKU、胎侧 OE、真实自然变更与站外送达继续待验。首轮夹具的受控变更标志已置位导致后续运行无新事件，改用全新夹具后通过；这是工装状态而非产品缺陷。

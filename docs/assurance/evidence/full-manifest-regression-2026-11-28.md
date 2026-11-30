@@ -736,3 +736,51 @@ R9 的分页检索第 50、51 项仍为失败。R10 的第 7–10 项仍记录�
 | 启动器 `stdout.log` | 254 | `99d606ab853bf2e6d76759bd154950febdb2d060b09343c050e6e1f66a42b283` |
 
 归档并核对进程退出后，解除三个指向同一槽内的测试 junction。已清理固定 R11 新运行槽及启动器槽，共 214,058 个文件、13,163,481,799 B。固定源码副本、候选 ZIP、三份冻结 PDF 与三个旧中断槽保留。
+
+## 2026-11-30 R12 最新 main 默认全量终态
+
+香港时间 09:43–12:44，以当前 `main` `a9f411c` 的工作区源码执行完整默认清单，未指定 `--targets`，槽 `.artifacts/v1-31d427/`。214 个模块的 6,138 个唯一用例全部结束并写出 teardown。终态为 **6,069 通过、8 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**，分类为 `raw_verdict_preserved`。369 个子用例通过。运行前置自检 15 项全部通过（13 次预期拒绝，未打开常规数据库，未触及外部网络），隐私自检通过且原始样本按合同省略。用例顺序与收集编号逐项对齐；本轮比固定 R11 多 3 项，均为 Safety Gate `1.0.1` 修订新增的用例：`test_safety_gate.py::test_complete_report_rejects_identity_structure_and_entity_changes` 的两个参数化变体与 `test_safety_gate_ai.py::test_blank_alert_date_preserves_weekly_evidence_and_is_unknown_in_pack`。
+
+874 项受管源码首尾一致：`source-before.json` 与 `source-after.json` 同为 155,597 B、SHA-256 `12e2ec6388bb0c55af3318a5f50ba99733d49caccb1b743afb9cfe1f9c9411de`，`sources_stable` 为 true。只读备份状态未变。`resources_closed` 为 true：853 个受管子进程中存活数为 0，活动监听与保留的已关闭端点均为 0，宿主与启动器均已退出。报告错误、守卫意外拒绝、已知受阻 IPv6 探测和真实 Provider／接收端调用均为 0。
+
+| 序号 | 失败用例 | 报告位置与类型 | 调用耗时 |
+| ---: | --- | --- | ---: |
+| 1 | `test_ai_original_text.py::test_selected_nonfirst_measurement_keeps_pdf_binding_analysis_and_report_exports` | call，`test_ai_original_text.py:110`，`AssertionError` | 122.8 s |
+| 6 | `test_ai_original_text.py::test_test_pdf_stream_freezes_original_and_rechecks_permission_at_terminal` | call，`test_ai_original_text.py:195`，`AssertionError` | 43.9 s |
+| 8 | `test_ai_original_text.py::test_test_pdf_changes_after_dispatch_reject_answer_and_retain_actual_usage` | call，`test_ai_original_text.py:248`，报告类型 `Failure` | 64.5 s |
+| 823 | `test_continental.py::test_identical_uncoded_response_reuses_evidence_and_changed_input_is_quarantined` | call，`test_continental.py:185`，`AssertionError` | 32.8 s |
+| 824 | `test_continental.py::test_new_source_executes_in_real_parser_child_and_telemetry_is_attributed` | call，`parser_runtime.py:368`，报告类型 `Failure` | 12.3 s |
+| 843 | `test_goodyear.py::test_fixed_url_and_real_parser_child` | call，`parser_runtime.py:368`，报告类型 `Failure` | 22.2 s |
+| 844 | `test_goodyear.py::test_thirteen_entry_archive_executes_own_source_after_install` | call，`parser_runtime.py:368`，报告类型 `Failure` | 32.7 s |
+| 866 | `test_yokohama.py::test_fixed_source_and_actual_isolated_parser` | call，`parser_runtime.py:368`，报告类型 `Failure` | 13.4 s |
+
+同轮按默认隐私合同只保留错误类型、文件与行号，不写底层响应码。4 项停在 `parser_runtime.py:368`，该行是监督器汇总后抛出 `ParserRunError` 的出口；同一 8.0 s 预算下该类边界的三份超时回执（`pid` 为空、子进程退出 0 但复核超时）见 [Safety Gate 超时回执](safety-gate-2026-11-13.md#2026-11-30-全量并行期间的周报索引解析超时)。
+
+并发负载停止后，以同一源码和同一 8 个目标另开 `.artifacts/v1-31d427-diag8/` 复跑，**13 个用例全部通过、0 失败、0 跳过**，runner 退出码 0，`sources_stable` 与 `resources_closed` 均为 true，守卫意外拒绝 0。`result.json` 为 23,918 B，SHA-256 `08cc0283f636804cd74157a8f39b22f59d0f23a2a3093bbeb0eb699be5901190`。因此本轮 8 项失败在无并行负载下不可复现，归类为负载／并发敏感，而非确定性产品缺陷；未据此修改产品源码。
+
+### PDF 索引、解析隔离与车型映射
+
+| 追踪项 | 本轮观察 | 隔离或对照 |
+| --- | --- | --- |
+| PDF 索引两项 | 第 1、6 项落在 PDF 索引段，第 8 项落在派发后的拒绝与用量断言段；同轮 `test_document_text.py` 的 24 个索引相关调用全部通过，PDF 相关调用为 154 通过、3 失败 | 三项孤立复跑均通过（111.0、47.4／45.8、44.0／43.1／38.9／36.9 s），另有 R12 早前同序三项诊断 `.artifacts/v1-31d427-diag-pdf/` 7／7 通过（`result.json` 23,017 B，SHA-256 `fce6ada09cce33eebac19361228cda26012f6f75337eb29143154a78498cb957`） |
+| 解析隔离 | 第 824、843、844、866 项均停在监督器出口 `parser_runtime.py:368`；第 823 项为同族的调用阶段断言。监督顺序、并发槽上限 2 与 8.0 s 固定预算的对应关系见[超时回执](safety-gate-2026-11-13.md#2026-11-30-全量并行期间的周报索引解析超时) | 四项孤立复跑分别用时 5.3、5.6、12.1、5.4 s 并全部通过 |
+| 车型映射入库 | R11 失败的 `test_vehicle_binary_ingestion.py::test_same_raw_new_mapping_keeps_facts_and_original_snapshot_provenance` 本轮通过（16.0 s），该模块 21／21 通过；`test_vehicle_binary_*` 各模块无失败 | 默认全量内直接通过，无需隔离复跑 |
+
+| 条件跳过来源 | 数量 |
+| --- | ---: |
+| 缺专业 Golden 显式私有 HTTP 实跑目录（`R76_REVIEW_ACTUAL_DIR`） | 54 |
+| 缺冻结 Dunlop 原件，原跳过描述按隐私规则略去 | 5 |
+| 缺 Round 38 只读备份 | 1 |
+| 缺 Toyo 独立实际捕获 | 1 |
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,600 | `c861aa289479ee4942c101206f5eeb1f1c3d56143b80d088f3fce8229981c376` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `nodeids.json` | 1,110,733 | `25c6d45126b1d8f0eedbdafe6c07dd43adf15305fb60e0d3b1863e675532d5a1` |
+| `progress.jsonl` | 4,308,315 | `b900f24d1b7b2f0d39b2cec7142b0bb850f4c58a341ef57e577fb3ded2a1e7c7` |
+| `source-before.json`／`source-after.json` | 155,597 | `12e2ec6388bb0c55af3318a5f50ba99733d49caccb1b743afb9cfe1f9c9411de` |
+| `bootstrap.json` | 2,949 | `31918ceaa2a3fc98aa21f2a33f7d6c593cc18d4a454261fcd3cfdfbd6d77a13c` |
+| `selfcheck.json` | 2,019 | `4173d9f71783e7ab49d56da9969c33c11306fd040ce3518b6d4962873e774388` |
+| `privacy-selfcheck.json` | 754 | `55c69a7b4affc2ef149b8feb53003e7036c87890eb30f68b23586a284843c91b` |
+| `privacy-selfcheck-junit.xml` | 992 | `1f534743c4ecbd4fb8b64c6103a8bbde1e060cdcbdb5e1ab99fde6d150e80927` |

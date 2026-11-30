@@ -80,3 +80,9 @@ node scripts/native_android_web_core_qa.mjs --adb <ADB> --aapt <AAPT> --apk <off
 在仅使用专用 Android 16／API 36 模拟器的条件下，使用 R9 重建的 OfflineQa APK 和与本轮 SU7 相同的生产 Web，双向车库流程 **9／9**，进程退出 0。应用走原生传输，双方以同一合成账户各建一辆车并读回对方记录。工装核对已安装 APK 的 SHA-256 为 `4d3214bfeebbf952fcd21ca13990aea8f8d7498594ef256618f79eb01ab61456`。
 
 `result.json` 为 822 B，SHA-256 `675344c15dce5b8fcdc06f1d295daec748ffcb255fbb159f63e411548fed816a`。Chromium 关闭，ADB 两类映射解除，QA 包已卸载，专用模拟器、ADB、API 和 Web 均关闭，环回端口可重新绑定。[Android instrumentation](android-instrumentation-2026-11-15.md#2026-11-29-r9-android-16-模拟器) · [R9 SU7](v1-local-candidate-2026-11-29.md#r9-su7-浏览器复验)
+
+## 2026-11-30 R12 Android 16 与 Web
+
+当前 `main` `a9f411c` 的生产 Web（构建 ID `8bda820a…`）与交叉设备夹具（18986）配合，Android 16／API 36 模拟器上的 offlineQa APK 经 `adb reverse tcp:18986` 访问同一夹具，独立 ADB 服务端口 15037。九项同账户车库检查全部通过：移动端原生通道连接、移动端注册管理员、移动端建车、Web 同账户登录并读回移动车辆及字段、Web 建车、移动端读回 Web 车辆并保留原记录。
+
+`result.json` 为 822 B，SHA-256 `9019e08e8ffb387f2428b8bdfa87ecb067593ac78e4f984e550cf36e5bc46d8e`，APK 摘要 `09a7c96c…` 与构建一致。清理回执确认 Chromium 关闭、ADB 正反向映射移除、offlineQa 包卸载；模拟器随后关闭，本轮 AVD 已删除。

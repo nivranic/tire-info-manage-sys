@@ -1,5 +1,22 @@
 # 胎迹 Agent 接手入口
 
+## 2026-11-30 R12 最新 main 接手轮（本轮已归档）
+
+09:42 香港时间接手。`HEAD`、本地 `origin/main` 与 GitHub `main` 均为 `a9f411c381a5dddc9e6ec6b85bb3a6eca535f659`，工作区干净。GitHub 直连需 `git -c http.version=HTTP/1.1`，默认 HTTP/2 握手被重置，本轮两次 `fetch` 仍被重置。三份冻结 PDF 字节与摘要均匹配；R74 复核 JSON 与 Dunlop 冻结页按登记缺失。
+
+09:43–12:44 以当前源码执行默认全量，槽 `.artifacts/v1-31d427/`，未传 `--targets`。214 个模块收集 **6,138 项**（比 R11 多 3 项，均为 Safety Gate `1.0.1` 新增用例），`nodeids.json` 为 1,110,733 B、SHA-256 `25c6d45126b1d8f0eedbdafe6c07dd43adf15305fb60e0d3b1863e675532d5a1`。终态 **6,069 通过、8 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 3／1，分类 `raw_verdict_preserved`。874 项受管源码首尾一致（`12e2ec63…`），只读备份未变，资源关闭，守卫意外拒绝与真实 Provider／接收端调用均为 0。8 项失败（3 项在 PDF 索引段，4 项停在解析监督出口 `parser_runtime.py:368`，另 1 项为同族调用阶段断言）在并发负载停止后孤立复跑 **13／13 通过**，归为负载／并发敏感，未修改产品源码。[R12 终态](assurance/evidence/full-manifest-regression-2026-11-28.md#2026-11-30-r12-最新-main-默认全量终态) · [PDF／解析隔离／车型映射追踪](assurance/evidence/full-manifest-regression-2026-11-28.md#pdf-索引解析隔离与车型映射)
+
+- 当前 `main` 生产构建（BUILD_ID 21 B，SHA-256 `8bda820a0ce17be148267975fdb7a9ca19122138d00805ee156b4e274c656c8a`）在 Edge `158.0.4370.45` 与 Chrome `158.0.8127.38` 各 **29／29**，含实际 200% 缩放、登录错误焦点和 SU7 原件焦点。[R12 Web](assurance/evidence/wcag-core-flows-2026-11-20.md#2026-11-30-r12-最新-main-双浏览器复验)
+- Safety Gate 周报索引在并行负载下三次 `parser_timeout`：8.0 s 预算实测 8,172–9,453 ms，其中两次子进程已退出码 0 并产生完整 282,500 B stdout；同一 393,312 B 索引纯解析仅 113.4 ms。负载回落后同一构建从正常界面完成索引、`Report-2021-15`、45 条告警日期与原件面板 **8／8**。[超时与复验回执](assurance/evidence/safety-gate-2026-11-13.md#2026-11-30-全量并行期间的周报索引解析超时)
+- 同负载下 NHTSA `23T001000` 正常入口返回 `live`、1 条记录，原件 1,331 B 摘要一致。[NHTSA](assurance/evidence/v1-nhtsa-source-2026-11-29.md#2026-11-30-全量并行负载下的正常入口复验)
+- 真实 AI：专用 `TI_OPENAI_MODEL`／`TI_OPENAI_API_KEY` 缺失，冒烟退出 2、`ai_configuration_required`，未发起 Provider 请求；用户级环境配置为 `anthropic`，与指定的 OpenAI Responses 不一致。EPREL 仍缺 Key。真人 Golden 前三次原件摘要复核一致，复核仍 0／6。
+
+10:19–10:54 已完成其余客户端复验。Windows debug 打包宿主与 Web **12／12**（EXE 25,682,432 B／`2b2cee6a…`）；Android 16／API 36 模拟器 instrumentation **177／177**（143.606 s，`INSTRUMENTATION_CODE -1`）并与 Web 双向车库 **9／9**；SU7 核心链路 **9／9**（两轴、原件 3,240,150 B 与摘要、车库、两条同尺寸 SKU 比较、关注、尺寸兴趣与 1 条受控通知）；Safety Gate 周报 **8／8**（1,126 份索引、`Report-2021-15`、45 条告警日期、原件面板与 CC0 证据）。新增工装 `scripts/su7_core_browser_qa.mjs` 与 `scripts/safety_gate_weekly_browser_qa.mjs`。
+
+产物：本轮自产 25.22 GB、242,792 个文件（回归与客户端槽、Web 构建、Tauri debug target、Android APK 与前端 dist）已全部清理，保留 0。三份冻结 PDF 与 G02 倍耐力原件复核仍匹配，`AGENTS.md` 私有清单未动。
+
+接续：先修订解析预算与并发槽边界（8.0 s 固定预算覆盖槽等待、逐文件 `fsync` 的 bundle 复制和两次整树复核；`MAX_CONCURRENT = 2`），再重跑默认全量；随后按发布表补获准来源、真人 Golden 与正式验收。OpenAI Responses 与 EPREL 仍缺凭据。
+
 ## 2026-11-30 交接与接续
 
 R8 已通过本机候选验收，最近一次通过的默认全量为 **6,072／0／61／0**，同版 SU7 正常应用界面 **8／8**。固定 R11 续跑终态为 **6,070／4／61／0**，用例顺序和源材料一致，四项失败已归档。本轮工程提交为 `77eaa7045f0c2b59ec14c49912a4057bc87d0154`，包含其后的 Safety Gate 修订、回归观测和客户端改动，默认全量仍待验。[R8 全量](assurance/evidence/full-manifest-regression-2026-11-28.md#2026-11-29-r8-本机候选默认全量通过) · [R8 SU7](assurance/evidence/v1-local-candidate-2026-11-29.md#r8-su7-浏览器复验) · [R11 终态](assurance/evidence/full-manifest-regression-2026-11-28.md#2026-11-30-固定-r11-默认续跑终态)
