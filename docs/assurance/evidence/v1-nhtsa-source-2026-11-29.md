@@ -77,3 +77,15 @@
 随后运行独立脚本 `scripts/recall_parser_acceptance.py`（不在默认清单内）。真实公告入口返回 `live`；重放运行 `POST /v1/reparse/runs` 返回 201，应用侧记录 **5,886 ms**（含真实子进程解析），仍在修订后的 10 s 预算内。脚本在 `historical_replay_and_review` 步骤对 `/v1/reparse/runs/{id}/reviews` 得到 403 而中止，未产出完整回执；失败点是评审授权路径，不是解析，也未定位到与本次预算修订相关的改动。该脚本的期望值与当前评审策略的差异待单独核对。
 
 本轮没有取得新的隔离解析 `elapsed_ms` 回执；预算修订后的解析分布以 R16 的 308 条已完成回执为准（中位 2,969 ms、P95 3,110 ms、最大 5,000 ms）。
+
+## 2026-12-01 预算修订后的实时验收（修复脚本后）
+
+独立脚本 `scripts/recall_parser_acceptance.py`（不在默认清单内）在 11-30 的默认全量期间运行时，于 `historical_replay_and_review` 步骤对 `POST /v1/reparse/runs/{id}/reviews` 返回 403 而中止。定位为脚本未适配权限批次：评审与部署写现在要求管理员会话，而脚本只创建了匿名 TestClient。补上「注册首个管理员」后重新运行，脚本 **8／8 检查通过**（`status=passed`，最后步骤 `rollback_original_then_live_verify`）。
+
+本轮使用真实网络与真实子进程。NHTSA 两种查询形态（`bySearch` 与 `campaignNumber`）在修订后的 10 s 预算下均返回 `live`；6 条解析回执全部 `exit_code 0`、已回收、`limits.wall_seconds = 10.0`、`limits_backend = windows_job_object`，`elapsed_ms` 为 **3,922–5,093 ms**。两次部署修订的 bundle 分别为 `f90b6b78…`（修订 1）与 `d65b87d0…`（修订 2，仅注释候选），释放与回滚后正式行计数不变，`model_calls` 为 0。脚本自带声明：这是真实原文与本地注释候选的验收，不代表人工 Golden Set 或产品适用认证。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `acceptance.json` | 2,968 | `8e4e79ae441ab433beefea5757fe55ce4d70cf87097f963f1cba6a9906aa8c32` |
+| `receipts.json` | 7,323 | `09f099b279dfee1e3688946973b9d7d7300af2d7a96b71b863abc6a679e8c332` |
+| `evaluation.json` | 30,519 | `7c432ecb0f9266e0bb3df5e221341e5c7db07fed667ef0e973cd8acf96a58df7` |
