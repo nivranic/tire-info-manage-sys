@@ -1005,3 +1005,32 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `privacy-selfcheck.json` | 754 | `e05b73aeba7e5ff3602d40131992e5bf968d691eb49418efe2bad06782711541` |
 | `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
 | `junit.xml` | 925,316 | `02b12ff496ce9bb3d0ffc1e520b266ac7a25cdbe478693e3d6a60b731e338fcc` |
+
+## 2026-12-02 R21 无并发负载下的干净默认全量（`f17ddcb`）
+
+00:36–03:01 在 `f17ddcb`（R20 记录提交）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-235bf0/`。6,138 项全部结束，终态 **6,075 通过、0 失败、63 条件跳过、0 未完成**，runner／pytest 退出码 **0／0**。
+
+- 背景：R19（`d447550`）4 项车身边界失败、R20（`a124f69`）5 项检索与 Golden 门禁失败，但两轮的失败模块单独运行都全绿（25／25、57／57）。R20 的失败窗口与本机并发抓取 Safety Gate 索引重叠；本轮全程只保留每十分钟一次的只读进度检查，没有其它并发命令。
+- 输入一致性：`source-before/after` 各 155,597 B，同一 SHA-256 `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc`，874 个托管文件前后一致。
+- 资源关闭：`resources_closed = true`，子进程 861 个、live 0（845 个正常退出，其余为探针预期退出）；`active_listeners = 0`，无遗留监听端点。
+- 守卫：selfcheck 15 项全过，`raw_nonselfcheck_denials = 0`，`other_unexpected_denials = 0`，正常数据库未启动，真实 Provider／接收端调用 0。
+- 子测试 369 通过、0 失败。
+
+### 与 R19／R20 的关系
+
+同一份源码基线（`a124f69` → `f17ddcb` 仅文档变化）在三轮里得到三种结果：4 失败、5 失败、0 失败，而失败模块单独运行始终全绿。这支持“时序／负载敏感的环境抖动”解释，但**没有证明**根因：R19 失败时本机接近空闲，说明并发不是唯一条件。要在工程上消除它，需要先在一次失败运行里保留 `run.reason` 或失败断言文本，这仍待办。
+
+### 结论
+
+`f17ddcb` 上的默认清单为零失败，可代表当前交付提交；但跳过数从 R18 的 61 增至 63，差额是 Pirelli 的两个独立实时捕获回放用例（该捕获目录已被清理，恢复需重新做一次经授权的采集）。三轮结果必须一起看，不能只引用本轮。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,598 | `6e0c415f1b555e2aa142850522cfe198ec0d8bd145158dcfb31410fec537448c` |
+| `progress.jsonl` | 4,306,914 | `6ca16268c6da982035c5e71efae9a6ba2b2f32e20349a0555cce0965d2c0de8d` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc` |
+| `selfcheck.json` | 2,019 | `c644f40aeb519531d6eee3f208b054b4a5a0c27c182b141a45988472907889ff` |
+| `privacy-selfcheck.json` | 754 | `c2f2d6fbbc990907840387ddae685598ec54bbeba1f23824e1fb944afb716013` |
+| `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
+| `junit.xml` | 924,509 | `5bd4887f47206715a8ff1fb533873d69b2afe36fb0e80c8726ecaf922525a6ef` |
