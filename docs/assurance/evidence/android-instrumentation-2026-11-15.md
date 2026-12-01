@@ -121,3 +121,30 @@ Release AAB 使用测试用 HTTPS origin。读取 DEX 核对配置，包内有 4
 | `instrumentation.txt` | 129,895 | `43d5f45e6d0a70abb13fd4b5f295cfeaa84c34df2187afaae35295e25f4920e2` |
 
 测试后两个包均已卸载，模拟器与 15037 ADB 服务关闭，本轮 AVD 已删除；用户既有 AVD 未操作。
+
+## 2026-12-02 Android 16 模拟器 instrumentation
+
+厂商系统里没有现成 AVD，本轮用 `avdmanager` 新建专用 AVD `ti-qa-36`（Android 16／API 36，google_apis x86_64，Pixel 7 设备模板），`-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5556` 启动，`sys.boot_completed=1` 后开始。已连接的物理设备 `10AG9K2P9S002J1` 全程未操作，`ANDROID_SERIAL` 只指向 `emulator-5556`。
+
+移动前端由 Vite 生产构建并经 `npm run mobile:sync` 同步到 `src/main/assets/public`（Gradle 里有 dist 与 assets 的构建期一致性硬校验，绕过会直接失败）。用 OpenJDK 21.0.2 与 Gradle 8.14.3 构建并执行：
+
+```powershell
+gradlew.bat app:connectedAndroidTest -PtireTestBuildType=offlineQa `
+  -PtireApiPort=8000 -PtireSessionNamespace=qa1231 --no-daemon
+```
+
+**177 通过、0 失败、0 错误、0 跳过**，`BUILD SUCCESSFUL in 2m 45s`，JUnit 套件时间 104.637 s。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `TEST-ti-qa-36(AVD) - 16-_app-.xml` | 29,343 | `9358aa0cc30dd3d12ea9e965d0db9e3d98ee85476c507876ac3d54c36920d8b8` |
+| `app-offlineQa.apk` | 11,614,767 | `889534cae9254c7201d3dc8e46eb7bf8389e84ce1684900a9be76c35702f923a` |
+| `app-offlineQa-androidTest.apk` | 1,016,635 | `84afa0df220bb16a459975ba0a1542629ca6c69647b32bcdd341e02e4ca8450e` |
+
+### 本轮踩到的点
+
+`offlineQa` 是 build type，`testBuildType` 默认是 `debug`，所以 `connectedOfflineQaAndroidTest` 这个任务名当前并不存在；必须用 `-PtireTestBuildType=offlineQa` 走 `connectedAndroidTest`，否则 Gradle 直接报任务不存在。目录里现成的 `connectedDebugAndroidTest` 是 debug 变体，跑出来会是守卫断言失败，不能当验收。
+
+### 边界
+
+与 Web 的双向车库（同账户各建一辆车并互读）本轮未跑；真机、签名包与正式端点仍未验证。AVD 暂留到双向车库复验完成后再删。
