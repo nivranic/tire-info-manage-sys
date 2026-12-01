@@ -960,3 +960,48 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `privacy-selfcheck.json` | 754 | `38e9f178fbaa141c135590dc698f37cd7f09a28e8be8c61abd3580be051589af` |
 | `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
 | `junit.xml` | 925,218 | `92943c73f8e6ffebd749f4b0ee601618dde832e9f1491af453c8729b3ef5ed60` |
+
+## 2026-12-02 R20 默认全量：两模块 5 项间歇失败（`a124f69`）
+
+21:26–00:10 在 `a124f69`（R19 记录提交）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-94b9be/`。6,138 项全部结束，终态 **6,070 通过、5 失败、63 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 输入一致性：`source-before/after` 各 155,597 B，同一 SHA-256 `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc`，874 个托管文件前后一致。
+- 资源关闭：`resources_closed = true`，子进程 821 个、live 0，`active_listeners = 0`；守卫意外拒绝 0，真实 Provider 调用 0，正常数据库未启动；只读备份绑定前后未变。
+- 守卫：selfcheck 15 项全过；子测试 369 通过。
+
+### 失败明细
+
+| 用例 | 相位 | 失败位置 |
+| --- | --- | --- |
+| `test_original_text_retrieval.py::test_pdf_source_attribution_precedes_region_and_region_filters_apply_before_candidates` | call | `test_original_text_retrieval.py:58` |
+| `test_original_text_retrieval.py::test_equal_pdf_fusion_scores_use_declared_publication_date_before_pagination` | call | `test_original_text_retrieval.py:54` |
+| `test_original_text_retrieval.py::test_pdf_publication_receipt_integrity_is_checked_before_query_dispatch` | call | `test_original_text_retrieval.py:311` |
+| `test_golden_release_gate.py::test_valid_legacy_vehicle_is_not_exempted_from_human_golden_gate` | call | `test_golden_release_gate.py:201` |
+| `test_golden_release_gate.py::test_reviewed_vehicle_structure_runs_without_claiming_sku_merge_coverage` | call | `test_golden_release_gate.py:225` |
+
+失败位置分别是：检索模块的“构建完成状态”断言（58）、计划断言（54）、材料捕获 201（311）；Golden 门禁模块的评估创建 201（201）与评审 201（225）。
+
+### 复现情况
+
+这两个模块**单独一起运行 57／57 全部通过**（1,018.5 s），说明与 R19 的车身二进制失败一样是间歇性的：同一份源码、同一台机器，单独跑全绿，混在全量里偶发失败。
+
+本轮全量期间，前 70 项恰好与我对 Safety Gate 索引的抓取、解析脚本同时进行（21:24–21:36）；检索模块的失败正落在这个窗口。Golden 门禁用例失败发生在 22:1x，当时只有一次 20 秒的时钟测量。结合 R19 在基本空闲时出现车身边界失败，这些失败更像时序／负载敏感的环境抖动，而不是确定性缺陷；两次运行失败面完全不同，单模块都能通过。
+
+### 结论
+
+连续两轮（R19、R20）在同一台机器、同一源码基线上都出现少量、不同面的间歇失败，且失败模块单独运行全绿。因此：
+
+- 不能把 R20 声明为全量通过；5 项真实失败已保留，未改断言、未跳过。
+- “全量全绿”的最近记录仍是 R18（`f872b42`，6,077／0／61／0）。
+- 若要区分“环境抖动”和“真实回归”，需要一次无并发负载的干净全量；本轮结束后再跑一轮。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,600 | `d9f96a6798502503c15b63fde9109c8bace322956fbf37ad025f0415b89ce0d1` |
+| `progress.jsonl` | 4,308,008 | `3f26fa387d6753d52d5f273063f10cca29886009071c9b82344c511196ba152a` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc` |
+| `selfcheck.json` | 2,019 | `e335293380eb5569131a56a875c7dd36091c38f96738eda1e98ab945ded066a6` |
+| `privacy-selfcheck.json` | 754 | `e05b73aeba7e5ff3602d40131992e5bf968d691eb49418efe2bad06782711541` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `junit.xml` | 925,316 | `02b12ff496ce9bb3d0ffc1e520b266ac7a25cdbe478693e3d6a60b731e338fcc` |
