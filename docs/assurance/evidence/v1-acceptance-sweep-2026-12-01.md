@@ -86,3 +86,16 @@
 - `parser_release_acceptance.py` 注册管理员后越过鉴权，停在 **409 `golden_set_required`**——解析器评估的批准需要真人 Golden 集，与发布表 0／6 的阻塞一致。
 - `field_authority_parser_acceptance.py` 与 `source_settings_parser_acceptance.py` 的 `--check-input` 报 `authorized_backup_missing`，缺的是受权备份输入，不是脚本错误。
 - `offline_pack_acceptance.py` 需要 `--output` 和运行中的离线包服务，本轮未跑。
+
+## Pirelli 验收：Windows 长路径与目录扩充
+
+| 脚本 | 结果 |
+| --- | --- |
+| `offline_pack_acceptance.py --check-only` | 通过，8 项 HTTP 检查；合成四域夹具 80,921 B `a6af5cd6…`；无普通数据库、无外部网络、无真实解析子进程 |
+| `pirelli_acceptance.py --live` | 通过（修复后），实时 7 项检查＋隔离故障注入 |
+
+`pirelli_acceptance.py --live` 先因 **WinError 3** 在保存 partial checkpoint 时失败：`.artifacts/pirelli/round31-live/run-<id>/partial-checkpoint/bundles/sha256/<64 位摘要>/package/...` 超过 260 字符，`shutil.copytree` 无法创建深层文件。改为在 Windows 上给拷贝源与目标都加 `\\?\` 扩展长度前缀后拷贝成功。
+
+随后又停在 `new_source_not_initial_revision_one_complete_ten_source_bundle`：部署状态 `active`、`revision = 1` 均符合预期，但封存包已有 **18** 个解析器（新增 continental-cn、goodyear-sg、yokohama-eu、dunlop-eu、eu-safety-gate、samr-cn-recalls、bridgestone-jp、workspace-pdf-text），脚本仍按旧的 10 源清单断言。把 `EXPECTED_CATALOG` 更新为当前 18 项、计数改为 `len(EXPECTED_CATALOG)` 后通过。
+
+`acceptance.json` 19,949 B，SHA-256 `040c0cd0850f0c933380f2e75fbaa1a4e44abb65379297d3c7050d2c5d1da4bc`；本轮产物 24.0 MB／273 个文件（含 checkpoint 副本），验收后已清理。

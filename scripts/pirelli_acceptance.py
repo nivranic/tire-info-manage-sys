@@ -17,11 +17,19 @@ import math
 import os
 from pathlib import Path
 import shutil
+
 import sqlite3
 import tempfile
 import time
 from unittest.mock import patch
 from uuid import uuid4
+
+
+def long_path(path: Path) -> Path:
+    """Use the extended-length prefix so deep checkpoint trees survive Windows MAX_PATH."""
+    if os.name != 'nt':
+        return path
+    return Path('\\\\?\\' + str(Path(path).resolve()))
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -40,7 +48,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = 'pirelli-us'
 MODEL = 'P ZERO (PZ4)'
 EXPECTED_CATALOG = {'michelin-us', 'michelin-uk', 'michelin-fr', 'michelin-de', 'michelin-cn',
-                    'toyo-us', 'hankook-us', 'xiaomi-cn-vehicles', 'nhtsa-us-recalls', SOURCE}
+                    'toyo-us', 'hankook-us', 'xiaomi-cn-vehicles', 'nhtsa-us-recalls', SOURCE,
+                    'bridgestone-jp', 'continental-cn', 'goodyear-sg', 'yokohama-eu', 'dunlop-eu',
+                    'eu-safety-gate', 'samr-cn-recalls', 'workspace-pdf-text'}
 ENDPOINT = f'/v1/sources/{SOURCE}/live-query'
 QUERY20 = {'model': MODEL, 'size': '265/40R20'}
 QUERY21 = {'model': MODEL, 'size': '265/40R21'}
@@ -188,7 +198,7 @@ def save_checkpoint(isolated, output, database, *, partial=False):
             source_db.backup(backup_db)
     for name in ('objects', 'bundles'):
         if (isolated / name).exists():
-            shutil.copytree(isolated / name, checkpoint / name)
+            shutil.copytree(long_path(isolated / name), long_path(checkpoint / name))
         else:
             (checkpoint / name).mkdir()
     save_json(checkpoint / 'metadata.json', {'created_at': now(),
@@ -444,15 +454,16 @@ def run(output, report):
                     bundle = api(client, output / 'real', 'bundle', 'GET',
                                  f'/v1/parser-bundles/{deployment["bundle_id"]}?mode=history')
                     require(deployment['state'] == 'active' and deployment['revision'] == 1 and
-                            len(bundle['parsers']) == 10 and {p['source_id'] for p in bundle['parsers']} == EXPECTED_CATALOG,
-                            'new_source_not_initial_revision_one_complete_ten_source_bundle')
+                            len(bundle['parsers']) == len(EXPECTED_CATALOG) and
+                            {p['source_id'] for p in bundle['parsers']} == EXPECTED_CATALOG,
+                            'new_source_not_initial_revision_one_complete_catalog_bundle')
                     with app.state.database.sessions() as db:
                         sealed = db.get(ParserBundle, deployment['bundle_id'])
                         require('adapters/pirelli.py' in sealed.manifest['files'], 'sealed_adapter_missing')
                         save_json(output / 'real' / 'bundle-manifest.json', sealed.manifest)
                         require(db.scalar(select(func.count()).select_from(TireVariant)) == 11,
                                 'same_size_skus_merged_or_formal_adoption_incomplete')
-                    report['real']['checks'].append('initial_active_revision_one_and_complete_ten_source_bundle')
+                    report['real']['checks'].append('initial_active_revision_one_and_complete_catalog_bundle')
                     # The second 20-inch request uses the same acquisition identity and
                     # existing transport cache; filters do not replace acquisition scope.
                     second_network = source.real[2]
