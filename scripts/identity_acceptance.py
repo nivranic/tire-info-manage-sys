@@ -13,6 +13,7 @@ from copy import deepcopy
 import hashlib
 import json
 import os
+import secrets
 from pathlib import Path
 import tempfile
 from threading import Barrier
@@ -95,6 +96,9 @@ def run_real_acceptance():
         database_url = 'sqlite:///' + (Path(directory) / 'acceptance.db').as_posix()
         app = create_app(database_url)
         with TestClient(app) as client:
+            registered = client.post('/v1/auth/register', json={
+                'username': 'identity-acceptance', 'password': secrets.token_urlsafe(24)})
+            assert registered.status_code == 200, registered.text
             query = {'query': {'model': 'Ventus S1 evo3', 'size': '205/45R17'}, 'fallback_policy': 'never'}
             live = accepted(client.post('/v1/sources/hankook-us/live-query', json=query))
             assert live['data_state'] == 'live', live.get('reason')

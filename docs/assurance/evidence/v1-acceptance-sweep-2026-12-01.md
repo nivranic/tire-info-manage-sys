@@ -68,3 +68,21 @@
 | 合计（含其余键） | **42,385** | **82,445**（超限） |
 
 单 SKU 已占 44,000 B 上限的 **96.3%**，其中字段分辨及其材料占 80.5%，且字段分辨随变体近似线性增长。由此两点：即使不提高上限，单 SKU 也只剩约 1.6 KB 余量；支持两个 SKU 最直接的方向是压缩或去重字段分辨材料，其次才是提高上限。
+
+## 管理员鉴权后的脚本巡检（第二轮）
+
+管理写路径统一要求管理员会话后，又一批独立验收脚本在首次写操作处收到 403 `admin_required`。逐个确认这是脚本缺少会话而非产品缺陷，按 `recall_parser_acceptance.py` 的做法在 `TestClient` 内注册一次性管理员后再跑：
+
+| 脚本 | 修正 | 复跑结果 |
+| --- | --- | --- |
+| `identity_acceptance.py` | 注册管理员 | 通过，13 项检查；`acceptance.json` 656,806 B `c75064d8…` |
+| `curation_acceptance.py` | 注册管理员 | 通过，含历史有效期区间与来源证据计数不变 |
+| `reparse_acceptance.py` | 注册管理员 | 通过；`acceptance.json` 1,952 B `44591c4e…` |
+| `query_filter_acceptance.py` | 无需修正 | 通过，5 项检查；`acceptance.json` 5,601 B `a14af149…` |
+| `monitoring_acceptance.py` | 无需修正 | 通过，含持久读回执与归档恢复 |
+
+同一轮另有三个脚本受外部输入阻塞，均非代码缺陷：
+
+- `parser_release_acceptance.py` 注册管理员后越过鉴权，停在 **409 `golden_set_required`**——解析器评估的批准需要真人 Golden 集，与发布表 0／6 的阻塞一致。
+- `field_authority_parser_acceptance.py` 与 `source_settings_parser_acceptance.py` 的 `--check-input` 报 `authorized_backup_missing`，缺的是受权备份输入，不是脚本错误。
+- `offline_pack_acceptance.py` 需要 `--output` 和运行中的离线包服务，本轮未跑。

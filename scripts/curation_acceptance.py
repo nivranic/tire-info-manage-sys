@@ -5,6 +5,7 @@ Run: uv run --project apps/api --extra dev python scripts/curation_acceptance.py
 """
 import hashlib
 import json
+import secrets
 import tempfile
 from pathlib import Path
 
@@ -19,6 +20,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tire-curation-") as temporary:
         app = create_app(f"sqlite:///{Path(temporary, 'acceptance.db').as_posix()}")
         with TestClient(app) as client:
+            registered = client.post('/v1/auth/register', json={
+                'username': 'curation-acceptance', 'password': secrets.token_urlsafe(24)})
+            assert registered.status_code == 200, registered.text
             live = client.post("/v1/sources/hankook-us/live-query", json={
                 "query": {"model": "Ventus S1 evo3", "size": "205/45R17"}, "fallback_policy": "never"}).json()
             assert live["data_state"] == "live", live

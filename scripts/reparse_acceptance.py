@@ -1,6 +1,7 @@
 """Real public-source capture -> isolated historical parser -> non-publishing review."""
 import hashlib
 import json
+import secrets
 from pathlib import Path
 import tempfile
 from uuid import uuid4
@@ -25,6 +26,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='tire-reparse-real-') as directory:
         app = create_app('sqlite:///' + (Path(directory) / 'acceptance.db').as_posix())
         with TestClient(app) as client:
+            registered = client.post('/v1/auth/register', json={
+                'username': 'reparse-acceptance', 'password': secrets.token_urlsafe(24)})
+            assert registered.status_code == 200, registered.text
             live = accepted(client.post('/v1/sources/hankook-us/live-query', json={
                 'query': {'model': 'Ventus S1 evo3', 'size': '205/45R17'}, 'fallback_policy': 'never'}))
             assert live['data_state'] == 'live' and len(live['variants']) == 2, live.get('reason')

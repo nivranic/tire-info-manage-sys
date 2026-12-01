@@ -6,6 +6,7 @@ executable behavior is tested separately with synthetic trusted source installs.
 import hashlib
 import json
 import os
+import secrets
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
@@ -23,7 +24,7 @@ SOURCE = 'hankook-us'
 
 
 def accepted(response, status=200):
-    assert response.status_code == status, f'Unexpected HTTP status: {response.status_code}'
+    assert response.status_code == status, f'Unexpected HTTP status: {response.status_code}: {response.text[:400]}'
     return response.json()
 
 
@@ -34,6 +35,9 @@ def main():
             'TI_PARSER_BUNDLE_ROOT': str(Path(directory) / 'bundles'), 'TI_AI_ENABLED': '0', 'TI_EMBEDDINGS_ENABLED': '0'}):
         app = create_app('sqlite:///' + (Path(directory) / 'acceptance.db').as_posix())
         with TestClient(app) as client:
+            registered = client.post('/v1/auth/register', json={
+                'username': 'parser-release-acceptance', 'password': secrets.token_urlsafe(24)})
+            assert registered.status_code == 200, registered.text
             query = {'query': {'model': 'Ventus S1 evo3', 'size': '205/45R17'}, 'fallback_policy': 'never'}
             def live():
                 value = accepted(client.post(f'/v1/sources/{SOURCE}/live-query', json=query))
