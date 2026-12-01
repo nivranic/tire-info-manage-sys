@@ -1034,3 +1034,43 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `privacy-selfcheck.json` | 754 | `c2f2d6fbbc990907840387ddae685598ec54bbeba1f23824e1fb944afb716013` |
 | `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
 | `junit.xml` | 924,509 | `5bd4887f47206715a8ff1fb533873d69b2afe36fb0e80c8726ecaf922525a6ef` |
+
+## 2026-12-02 R22 默认全量：解析运行时 2 项 `OSError`（`02f1253`）
+
+03:56–06:10 在 `02f1253`（恢复 Pirelli 独立捕获后的记录提交）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-49817f/`。终态 **6,075 通过、2 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 跳过回到 **61** 项，与 R18 一致：Pirelli 两个独立捕获回放已恢复并纳入本轮（`test_pirelli` 114／114）。
+- 输入一致性：`source-before/after` 各 155,597 B，同一 SHA-256 `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc`，874 个托管文件前后一致。
+- 资源关闭：`resources_closed = true`，子进程 859 个、live 0；守卫 selfcheck 全过，意外拒绝 0，真实 Provider 调用 0。
+
+### 失败明细
+
+| 用例 | 失败类型 | 位置 |
+| --- | --- | --- |
+| `test_parser_runtime.py::test_real_kernel_memory_and_cpu_limits` | `OSError` | `<external>:615`（call） |
+| `test_parser_runtime.py::test_process_concurrency_never_exceeds_two` | `OSError` | `<external>:623`（call） |
+
+两项都不是断言失败：JUnit 记录的类型是 `OSError`，位置被隐私过滤映射成 `<external>`，因此拿不到具体消息。同模块**单独运行 49／49 通过**（351.3 s），两项在全量里偶发失败、单独跑不复现。
+
+### 子进程计数的旁证
+
+runner 的子进程计数显示：`parser_probe.memory` 授权 1、启动 1（与用例期望一致）；`parser_probe.echo` **授权 5、启动 5**，而并发用例需要 6 个 echo 子进程（六次请求、三波、每波两个）。也就是说有一次子进程启动没有完成，且没有落入 `launch_failed.*` 计数。
+
+这与 R19（车身边界 4 项）、R20（检索＋Golden 门禁 5 项）属于同一类现象：全量跑里偶发的系统级抖动，失败面每轮不同，单模块复跑全绿。本轮第一次把它定位到 `OSError` 和“少一个子进程”，但仍未取得消息，因此**根因保持未定位**，不改产品代码。
+
+### 结论
+
+- R22 不是零失败全量，2 项真实失败保留。
+- 跳过数恢复为 61 项，Pirelli 捕获恢复生效。
+- 最近零失败全量仍是 R21（`f17ddcb`，6,075／0／63／0）；本轮 2 项失败与 R21 的 63 项跳过之差正是恢复的两项捕获。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,495 | `4a1a0d8f7554e289b2938a5cde21d0ee1fa2f41bd1efa81b40ddf66b938eccbd` |
+| `progress.jsonl` | 4,306,877 | `ff6a3416513812f1192032776e7bc8e8e9ed533204b72ae0d6c60ed518ea956f` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc` |
+| `selfcheck.json` | 2,019 | `b83e427181b95691f7c12ac8c4bddbeb38fee803f29ff335a621343c52b4767e` |
+| `privacy-selfcheck.json` | 754 | `156620dd96f4e058c68cb4d22e760675f8623fc248eccf569fbf586c36698172` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `junit.xml` | 924,460 | `96d05f7f874eea548e2b0c33a31cbf2deca943df3698e100262fc3ba17076f37` |
