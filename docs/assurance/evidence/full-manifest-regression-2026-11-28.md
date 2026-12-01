@@ -884,3 +884,26 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `privacy-selfcheck.json` | 754 | `2e499939097b4c24ad9921a83d71eee661dd4d53b9b23136fd01fb48d6876cf7` |
 | `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
 | 解析回执分布 | 472 | `7d06a47f9666469c9e5847d4cb260e7d8950b67a1a1e979eb3aa1e569f40156f` |
+
+## 2026-12-01 R18 交付提交上的零失败默认全量
+
+08:43–11:55 在 `f872b42`（报告与知识验收脚本修正后）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-cc178e/`。6,138 项全部结束，终态 **6,077 通过、0 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **0／0**，分类 `raw_verdict_preserved`、`not_a_full_suite_pass = false`。同日 06:0x 的首次 R18 尝试在 5,567 项处因人工暂停中止、未成终态，其槽已清理，不计入本结果。
+
+- 输入一致性：`source-before.json` 与 `source-after.json` 各 155,597 B，SHA-256 同为 `2676688dd27bd3cf138fdfb0868bfb641a9ab51c9ff9b6a6fae0c819fca8671b`，874 个托管文件前后一致。
+- 资源关闭：`resources_closed = true`，`active_listeners = 0`，`retained_closed_endpoints = 0`，子进程 live 数 0；`raw_nonselfcheck_denials = 0`，`normal_database_started = false`，`real_provider_or_receiver_calls = 0`。
+- 守卫：R70 记录外部网络 0、子进程尝试 0、普通数据库 0，14 个私有引擎、30 次本地 socketpair；selfcheck 15 项全过（其中 13 项为预期拒绝）。
+- 子进程：861 个，845 个正常退出；9 个 125、2 个 61、1 个 `3221225540`、1 个 73 均为既有探针用例的预期退出。
+- 跳过来源：54 个 setup 跳过全部来自真人 Golden 三模块（review 24、checks 20、bindings 10），7 个 call 跳过来自 `test_professional_tire_identity` 5 个、`test_identity_migration` 与 `test_brand_adapters` 各 1 个，均为私有原件缺失的条件跳过。
+- 子测试 369 通过、0 失败。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,598 | `9196299f569c118b7a689306f668549f0bf963a649cb068e22e3616810b4079b` |
+| `progress.jsonl` | 4,306,679 | `d41f0bca5f93dbee66c65ab0c178be2f843cb5c9fe16bff1f2866b10bf1203e0` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `2676688dd27bd3cf138fdfb0868bfb641a9ab51c9ff9b6a6fae0c819fca8671b` |
+| `selfcheck.json` | 2,019 | `f7455da4b7d67ab2d0a3cdfe4b72a2f1f0375ca4430a386ec539e3eb0edfdadf` |
+| `privacy-selfcheck.json` | 754 | `85d261a03fbf0bccaf9e20a24428f06c4eee8ecf896af0dd272f6b964316f5c7` |
+| `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
+| `r75/literal-oracle.json` | 54,737 | `f45950d5986a414f56c770061fefaa5147a50dc3803e8d0b1143d259e8f930ae` |
+| `junit.xml` | 924,340 | `674acef90623916f8edb9c1cf5ead50c28f2071b14aa06cd01df3304ac72d31a` |
