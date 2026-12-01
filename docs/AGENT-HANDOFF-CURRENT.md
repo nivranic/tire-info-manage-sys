@@ -3,7 +3,7 @@
 ## 当前状态（2026-12-01）
 
 - 交付提交 `f872b42`（`main` ＝ `origin/main`，工作区干净）。最近默认全量 R18 在 `f872b42` 上为 **6,077／0／61／0**（runner／pytest 均 0，6,138 项，3 小时 12 分）；此前 R17 在 `009582e` 上同为 6,077／0。
-- 客户端：`apps/web`、`apps/desktop`、`apps/mobile`、`packages` 自 `a9f411c` 起 **0 行改动**，R12 的 WCAG 29／29、Windows/Web 12／12、Android 模拟器 177／177 回执继续适用，本轮未重跑。
+- 客户端：`apps/web`、`apps/desktop`、`apps/mobile`、`packages` 自 `a9f411c` 起 **0 行改动**。R120 在 `eeb3ae7` 上复验 WCAG 双浏览器各 **29／29**、SU7 核心 **9／9**；Safety Gate 周报因本机无法解析 `ec.europa.eu`（`upstream_timeout`）未通过，待网络恢复重跑。Windows/Web 12／12 与 Android 177／177 仍为 R12 回执，本轮未重跑。
 - 已知边界：两个轮胎 SKU 的证据包为 82,445 B，超过 44,000 B 上限；单 SKU 42,385 B（96.3%），其中字段分辨材料占 80.5%。界面只发单个轮胎引用；`report_acceptance.py` 与 `knowledge_acceptance.py` 已改为单变体成包并显式断言两变体 422。
 - 主要阻塞：正式部署与目标平台验证、获准来源许可、真人 Golden（0／6）、真实 OpenAI Responses 与 EPREL 凭据、分发重新封存解析包。
 - 以下按轮次保存现场记录；以本节为准，细节见各轮与 [全局交接](AGENT-HANDOFF-2026-11-30-GLOBAL.md)、[发布验收表](assurance/v1-release-status.md)。

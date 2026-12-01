@@ -210,3 +210,20 @@ Edge 首轮在 22 项通过后停于 `browser_zoom_settings_unavailable`。同�
 | Edge | 7,492 | `266c7af6c48e6712d7fd48fb46175878334beaf1f043ebf24696318bae9dcb67` |
 
 人工读屏、视觉对比度与完整交互继续待正式证据。
+
+## 2026-12-01 R120 交付提交上的双浏览器复验
+
+12:06–12:17 以 `eeb3ae7` 的生产 Web 构建（隔离 dist 目录，`/api` 代理到环回 SU7 夹具 API 18986、Web 18987）依次运行 Edge `158.0.4370.45` 与 Chrome `158.0.8127.89`，均带 `--browser-zoom --su7-fixture`。
+
+两浏览器均 **29 通过、0 失败**，退出码 0，耗时分别 26.4 s 与 18.9 s；均记录实际 200% 页面缩放、登录出错后的焦点恢复、SU7 前后轴 `245/40R20`／`265/40R20` 与车型原件焦点检查。
+
+| `result.json` | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| Edge | 7,492 | `a057c8823e3aefcec538051ebdf21fe7ef1d2370ab577ca7b912479b648f132a` |
+| Chrome | 7,495 | `df278046fd4472f0542179cba8ff2516a39b75ba39848c549a0a7855e50f7caa` |
+
+同一夹具上 `scripts/su7_core_browser_qa.mjs` **9／9** 通过：合成账户、前后轴 `245/40R20`／`265/40R20`、官方 PDF 3,240,150 B 与摘要 `0ab99809…`、车库保存读回、同尺寸两 SKU 对比、关注规格读回、尺寸意向、受控变更通知。`result.json` 3,176 B，SHA-256 `911436c0c31f72354aa55300fb7b24352227934c3832f4854e18cc88e4b718cb`。
+
+EU Safety Gate 周报路径本轮**未能验证**：临时实时 API 对 `eu-safety-gate` 的索引请求返回 `data_state = consent_required`、`reason = upstream_timeout`；本机对该主机 DNS 解析失败（`ec.europa.eu` 无法解析）。浏览器端 3 项导航检查通过后在 `index_status_timeout`（240 s 预算）失败，`result.json` 1,101 B、SHA-256 `b8044926b2fb024aa3ae0effc03382f4073de79cecd7d895dcd0ba1eef729ef1`。属环境网络限制，不是产品回执；网络恢复后需重跑索引、日期与原件交互。
+
+Windows／Web 与 Android 模拟器本轮未重跑：三端源码自 `a9f411c` 起无改动，R12 的 12／12 与 177／177 回执继续适用。
