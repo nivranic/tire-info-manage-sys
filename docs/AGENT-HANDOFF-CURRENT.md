@@ -2,7 +2,7 @@
 
 ## 当前状态（2026-12-01）
 
-- 交付提交 `f872b42`（`main` ＝ `origin/main`，工作区干净）。最近默认全量 R18 在 `f872b42` 上为 **6,077／0／61／0**（runner／pytest 均 0，6,138 项，3 小时 12 分）；此前 R17 在 `009582e` 上同为 6,077／0。
+- 交付提交 `d447550`（`main` ＝ `origin/main`，工作区干净）。最近默认全量 R19 在 `d447550` 上为 **6,071／4／63／0**（runner／pytest 退出码 3／1，3 小时 18 分），4 项失败全在车身二进制边界用例，已在联合复跑中复现但未定位根因，详见[全量记录](assurance/evidence/full-manifest-regression-2026-11-28.md#2026-12-01-r19-默认全量车身二进制边界-4-项失败d447550)；上一个零失败全量是 R18 在 `f872b42` 上的 6,077／0／61／0，此前 R17 在 `009582e` 上同为 6,077／0。
 - 客户端：`apps/web`、`apps/desktop`、`apps/mobile`、`packages` 自 `a9f411c` 起 **0 行改动**。R120 在 `eeb3ae7` 上复验 WCAG 双浏览器各 **29／29**、SU7 核心 **9／9**；Safety Gate 周报因本机无法解析 `ec.europa.eu`（`upstream_timeout`）未通过，待网络恢复重跑。工作区类型检查 4/4 通过，JS 单元测试 **123／123**（web 69、desktop 22、mobile 24、pwa 8）。Windows/Web 12／12 与 Android 177／177 仍为 R12 回执，本轮未重跑。
 - 已知边界：两个轮胎 SKU 的证据包为 82,445 B，超过 44,000 B 上限；单 SKU 42,385 B（96.3%），其中字段分辨材料占 80.5%。界面只发单个轮胎引用；`report_acceptance.py` 与 `knowledge_acceptance.py` 已改为单变体成包并显式断言两变体 422。
 - 分发封存：新封存解析包经 `verify_bundle` 接受（18 个解析器、`limits` 10 s／2 并发），改动限额的旧式清单被拒（`parser_bundle_integrity_failed`）；[回执](assurance/evidence/parser-bundle-reseal-2026-12-01.md)。正式安装包布局与签名仍需部署验收。

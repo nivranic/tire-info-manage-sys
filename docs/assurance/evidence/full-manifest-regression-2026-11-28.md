@@ -907,3 +907,56 @@ R14 的部署目录断言在本轮通过；R12／R13 记录的 PDF 索引与车�
 | `classification.json` | 232 | `c2a108fc77bbab76d0806e3c16414995e33c044dc6d9940d9599cbbedec5fbd4` |
 | `r75/literal-oracle.json` | 54,737 | `f45950d5986a414f56c770061fefaa5147a50dc3803e8d0b1143d259e8f930ae` |
 | `junit.xml` | 924,340 | `674acef90623916f8edb9c1cf5ead50c28f2071b14aa06cd01df3304ac72d31a` |
+
+## 2026-12-01 R19 默认全量：车身二进制边界 4 项失败（`d447550`）
+
+13:05–16:23 在 `d447550`（Pirelli 验收修复、封存回执之后）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-6916d7/`。6,138 项全部结束，终态 **6,071 通过、4 失败、63 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 输入一致性：`source-before.json` 与 `source-after.json` 各 155,597 B，SHA-256 同为 `7c528e2e03cff68ccd7ab0c67094fd7c5b5117dea1c6aca9bd616ab126e82134`，874 个托管文件前后一致。
+- 资源关闭：`resources_closed = true`，子进程 live 数 0；`raw_nonselfcheck_denials = 0`，`normal_database_started = false`，`real_provider_or_receiver_calls = 0`；运行结束后另查本机无本仓库遗留 Python 进程。
+- 守卫：selfcheck 15 项全过（13 项为预期拒绝），运行期只读备份校验通过。
+- 子进程：857 个，838 个正常退出；2 个 61、12 个 125、1 个 `3221225540`、1 个 73 等均为探针用例的预期退出。
+- 子测试 369 通过、0 失败。
+
+### 失败明细
+
+| 用例（按收集顺序） | 相位 | 耗时 | 失败位置 |
+| --- | --- | ---: | --- |
+| `structured_pending-baseline` | call | 48.3 s | `tests/test_vehicle_binary_approval.py:58` |
+| `wrong_scope-quarantine` | call | 33.1 s | `tests/test_vehicle_binary_approval.py:55` |
+| `wrong_scope-baseline` | call | 37.3 s | `tests/test_vehicle_binary_approval.py:55` |
+| `damaged-quarantine` | call | 22.1 s | `tests/test_vehicle_binary_approval.py:55` |
+
+四项同属 `test_vehicle_binary_review_boundary.py::test_each_original_has_its_own_two_purpose_gate_for_get_and_both_actions`（8 个参数化中的第 4–7 个）。第 55 行断言首次 adopt 的 `data_state == 'live'`，第 58 行断言第二次 adopt 的 `reason == 'source_quality_quarantined'`；失败时显然是车身实时查询返回了非 live 状态或不同原因。按隐私契约，`junit.xml` 只保留文件与行号，不保留断言文本。
+
+### 复现情况
+
+单独运行该模块两次均为 **25／25 通过**（770.4 s、800.5 s），说明不是确定性缺陷；失败集中在同一模块的连续参数化区间（第 4–7 个），首个与末个用例通过，更像一次约两分钟的过程内瞬时不可用（解析子进程取槽、来源状态或质量判定），而不是断言本身写错。该失败已在 `test_vehicle_binary_approval.py`＋`test_vehicle_binary_review_boundary.py` 的联合运行中复现（35 分 13 秒，**4 失败、50 通过**），失败位置与全量一致：`approval.py:55` 得到 `source_unavailable` 而非 `live`，`approval.py:58` 得到 `vehicle_source_fetch_failed` 而非 `source_quality_quarantined`。也就是说失败发生在车身来源抓取阶段，`vehicles.py` 用兜底 `except Exception` 把它记成通用原因。随后又做了两次带临时诊断的联合复跑：一次 **1 失败／53 通过**（仍是 `approval.py:55` 的 `source_unavailable`），一次 **54 全部通过**。三次联合运行的失败数分别是 4、1、0，说明这是低频间歇问题，而不是固定顺序下必然出现。
+
+临时诊断在两个可能吞掉异常的位置打印类型与原因（`adopt` 抓取的兜底 `except`、不可用响应的 `run.reason`），但只在失败时才会触发；唯一一次有诊断运行的失败没有打印，说明这次不可用不是由“抓取抛异常”这一条路径产生的，至少还存在另一条（来源准入或部署选择）路径。诊断代码已还原，产品源码未改动。
+
+已排除的假设：
+
+- 冻结的 SU7 原件缺失：`.artifacts/r81-source-and-regression-1e21a0bd37e447c39c7b934ead5a299f/xiaomi-first-generation-2.pdf` 仍在，3,240,150 B，SHA-256 `0ab99809…` 与登记一致；且原件缺失会让该模块整批失败，而不是 4/8。
+- 断言写错：同一模块单独运行两次都是 25／25 通过，联合运行也有整轮全过的情况。
+
+根因仍未定位。要拿到具体原因，需要在一次复现失败的运行里保留 `run.reason`；这需要带诊断的全量或联合复跑，成本约 35 分钟一次，本轮先按实际失败记录，不做无证据的行为修改。
+
+### 跳过来源
+
+63 项 = 54 个 setup 跳过（真人 Golden 三模块：review 24、checks 20、bindings 10）＋ 9 个 call 跳过（`test_professional_tire_identity` 5、`test_identity_migration` 1、`test_brand_adapters` 1、`test_pirelli` 2）。其中 Pirelli 的 2 项因本轮清理删除了 `.artifacts/pirelli/research/` 下的独立实时捕获而跳过；该目录不在 AGENTS.md 冻结清单内，历史文档也把"Pirelli 独立实时捕获缺失"记为条件跳过，恢复需重新做一次经授权的实时采集。
+
+### 结论
+
+本轮不能声明全量通过：4 项真实失败已保留，未修改断言或跳过它们。R18 的零失败结果仍成立，但它停在 `f872b42`，不能代表 `d447550`。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,600 | `5bd52f6e25313954bd8ab65ceb402fed5edca8189ab965466b488dd14694b2ff` |
+| `progress.jsonl` | 4,307,893 | `2e6fcfabdb34c030bf1752b82b04ed084b363d51617bad1d003dc6147099f6f1` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+| `source-before.json`／`source-after.json` | 155,597 | `7c528e2e03cff68ccd7ab0c67094fd7c5b5117dea1c6aca9bd616ab126e82134` |
+| `selfcheck.json` | 2,019 | `bf82bd86562c254c0d22baeea5b4678f739291734974d52c9f3a2ca43fb872e1` |
+| `privacy-selfcheck.json` | 754 | `38e9f178fbaa141c135590dc698f37cd7f09a28e8be8c61abd3580be051589af` |
+| `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
+| `junit.xml` | 925,218 | `92943c73f8e6ffebd749f4b0ee601618dde832e9f1491af453c8729b3ef5ed60` |
