@@ -1132,3 +1132,40 @@ R22 的“少一个 echo 子进程”在本轮不再出现，说明那次是全�
 也就是说这项用例本身就贴着预算边缘：前置的封存复制约 3.5 秒、CPU 配额固定 5 秒，合计对 15 秒上限余量很小；机器一忙，期望的 `parser_crashed` 就变成 `parser_timeout`。这解释了这一类“单独跑也偶发、全量里偶发”的抖动形态，也提示生产侧 10 秒墙钟预算与 5 秒 CPU 配额叠加时同样容易触发超时分支（仍是受控失败，不是越界）。
 
 仍未取得 `OSError` 的调用栈，因此不改产品代码；后续若要收口，应在守卫下反复跑单项并保留首个完整 traceback。
+
+## 2026-12-02 R24 默认全量：3 项 `OSError`（`15dc212`）
+
+10:16–12:36 在 `15dc212` 上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-343cee/`，用时 2 小时 20 分。终态 **6,074 通过、3 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 输入一致性：`source-before`／`after` 各 155,597 B，同一 SHA-256 `9630d5e8…`，874 个托管文件一致。
+- 资源关闭：`resources_closed=true`；selfcheck 全过；意外拒绝 0、真实 Provider 调用 0；`parser_probe.echo` 6／6、`memory` 1／1。
+
+### 失败明细
+
+| 用例 | 阶段 | 耗时 | 类型 | 位置 |
+| --- | --- | ---: | --- | --- |
+| `test_original_text_retrieval.py::test_equal_pdf_fusion_scores_use_declared_publication_date_before_pagination` | call | 43.4 s | `OSError` | `<external>:623` |
+| `test_vehicle_binary_knowledge.py::test_hybrid_query_permission_cannot_authorize_different_actual_inputs` | setup | 0.9 s | `OSError` | `<external>:615` |
+| 同上（另一参数） | setup | 0.9 s | `OSError` | `<external>:615` |
+
+这三处与 R22 的两次失败用的是**同一对位置**（`<external>:615`／`:623`），跨四个模块出现，说明不是某个适配器或解析器的问题，而是共享的底层操作。
+
+### 已排除与待验证
+
+- 单独复跑检索用例 3 次全过（每次约 97–100 秒），说明它依赖全量环境。
+- 反查两套 site-packages 与标准库后，没有哪个文件在第 615 与 623 行同时带 `raise`，所以这是两个不同文件的抛错点，不是同一函数的两处分支。
+- 仓库内 `apps/api/tire_api/db.py` 恰好是 625 行，615 行是 `with self.engine.begin() as connection:`（SQLite `BEGIN IMMEDIATE`／PG advisory lock 之前），623 行是 `engine.dispose()`；与“setup 阶段 0.9 秒失败”和“调用阶段长耗时后失败”的形态对得上。**这目前只是行号巧合的假设，没有 traceback 证据**，据此不改任何代码。
+- 两个 `test_vehicle_binary_knowledge` 的失败都发生在 setup，说明失败点在夹具建库阶段，而不是用例断言。
+
+### 回执
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,599 | `d744ea7841c556b99044f1067934e83f0f81431a4517f5fa9a9a65665714fccc` |
+| `junit.xml` | 924,638 | `dcb747f3f1f19b65e191cf7b5d56681e861ecbade7d8c9692113e000e9ca77e6` |
+| `progress.jsonl` | 4,306,685 | `8ad39e58f0f8765ac044af72dbae5766f192ca529705dc7d854c1d4f16b04ba7` |
+| `test-reports.json` | 3,253,879 | `c14246621a952210600f56a7440e5478576fc62d9151d3eb780bcffde670494c` |
+
+### 结论
+
+R24 不是零失败全量，3 项真实失败保留。R23（`efb0512`）与 R24（`15dc212`）的源码只差文档，前者 0 失败、后者 3 失败，说明这类 `OSError` 与代码内容无关，是环境／时序相关的偶发；根因仍待 traceback 定位。
