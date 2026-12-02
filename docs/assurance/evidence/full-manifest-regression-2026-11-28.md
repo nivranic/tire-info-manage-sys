@@ -1074,3 +1074,43 @@ runner 的子进程计数显示：`parser_probe.memory` 授权 1、启动 1（�
 | `privacy-selfcheck.json` | 754 | `156620dd96f4e058c68cb4d22e760675f8623fc248eccf569fbf586c36698172` |
 | `classification.json` | 232 | `d2eaefcbc15cfc55f54069ec0a3fc6e7a9d7deee0114369bc6860927e1469371` |
 | `junit.xml` | 924,460 | `96d05f7f874eea548e2b0c33a31cbf2deca943df3698e100262fc3ba17076f37` |
+
+## 2026-12-02 R23 默认全量：零失败（`efb0512`）
+
+07:19–09:55 在 `efb0512`（双向车库回执提交）上执行默认全量，未传 `--targets`，槽 `.artifacts/v1-591c34/`，用时 2 小时 36 分。
+
+终态 **6,077 通过、0 失败、61 条件跳过、0 未完成**，runner 与 pytest 退出码均为 **0／0**。收集 6,138 项、实际执行 6,084 项、子测试 369 项全过；214 个模块。
+
+- **四项计数**：6,077／0／61／0。
+- **输入一致性**：`source-before` 与 `source-after` 各 155,597 B，同一 SHA-256 `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc`，874 个托管文件前后一致；`sources_stable=true`。
+- **资源关闭**：`resources_closed=true`；守卫 selfcheck 15 项全过；`other_unexpected_denials=0`、`raw_nonselfcheck_denials=0`、真实 Provider／Receiver 调用 0、正式数据库未启动、IPv6 探测 0。
+- **跳过来源**：61 项全部是条件跳过（setup 阶段 54、call 阶段 7），原因按隐私策略只记安全类别，明细在 `test-reports.json`。
+- **子进程**：run 阶段 3,444 次受管子进程计数，全部 `authorized` 与 `started` 成对相等。
+
+### 解析运行时两个探针
+
+R22 里偶发失败的两项本轮全过，且子进程计数补齐：
+
+| 探针 | 授权／启动 | 说明 |
+| --- | --- | --- |
+| `parser_probe.echo` | 6／6 | 并发用例需要 6 个 echo 子进程，R22 只有 5／5 |
+| `parser_probe.memory` | 1／1 | 真实内存上限探针 |
+| `parser_probe.cpu` | 1／1 | 真实 CPU 上限探针 |
+
+R22 的“少一个 echo 子进程”在本轮不再出现，说明那次是全量环境下的偶发抖动，不是稳定缺陷；根因仍未定位，本轮不改产品代码。
+
+### 回执
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,598 | `4a4597f08398645e4ea7d318dd8597e3b5bb7f82697d2aaf869fd7ad3cd6c39a` |
+| `junit.xml` | 924,264 | `e8dff2058c7054685d8ce9610a6562f5ddf86561c3caf355ef028cc148091986` |
+| `progress.jsonl` | 4,306,620 | `75d6245181bc5fb1eb609d862498c2f448d115a4ae2ce443753aee349f383350` |
+| `source-before.json`／`after` | 155,597 | `9630d5e83b82b8ddb5e20266d14c17618ebd333a89308ab1ab005e79fbd657bc` |
+| `test-reports.json` | 3,253,306 | `6f30f6f0896ff765ccf12a7e401601c61d4698a863b87e082ab711b61db5b2f0` |
+| `nodeids.json` | 1,110,723 | `45a09b78bc4ae2768c21e10f2e48194f946caca587f30d05c168c4fce2adaf34` |
+
+### 结论
+
+- R23 是零失败全量，刷新零失败基线（R21 `f17ddcb` 6,075／0／63／0 之后）。
+- 解析运行时两项在 R19、R20、R22 出现过的偶发失败，本轮未复现；根因仍未定位，继续按“保留实际失败、不改未证实代码”的口径跟踪。
