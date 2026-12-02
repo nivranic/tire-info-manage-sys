@@ -1119,4 +1119,16 @@ R22 的“少一个 echo 子进程”在本轮不再出现，说明那次是全�
 
 为定位 R22 的 `OSError`，单独用 pytest 跑这两项（不经 runner 的守卫）时，`test_real_kernel_memory_and_cpu_limits[cpu]` **稳定失败**，但失败形态不同：实际拿到 `parser_timeout`，用例期望 `parser_crashed`。也就是说在守卫之外，Job 对象的每进程 CPU 时间上限没有在 15 s 预算内终止自旋子进程，监督者先到期限。
 
-同一用例在 runner 里（R23）通过，说明这两项对“子进程创建与 Job 归属”的执行路径敏感：`OSError` 很可能来自 Job 对象创建／赋值／终止这一段（`parser_limits.py` 里这几处都直接 `raise OSError(...)`）。本轮仍未取得带调用栈的复现，因此不改产品代码；后续若要收口，应在守卫下反复跑单项并保留首个完整 traceback。
+同一用例在 runner 里（R23）通过，说明这两项对“子进程创建与 Job 归属”的执行路径敏感：`OSError` 很可能来自 Job 对象创建／赋值／终止这一段（`parser_limits.py` 里这几处都直接 `raise OSError(...)`）。
+
+进一步用同一支探针直接驱动 `parse_isolated`，拿到三组实测：
+
+| 条件 | 结果 | 说明 |
+| --- | --- | --- |
+| 直接跑，不复制源码 | `parser_crashed`，退出码 `0xC0000044`（`STATUS_QUOTA_EXCEEDED`），`elapsed_ms` 9,031 | Job 的每进程 CPU 上限确实生效，自旋约 5 秒后被内核终止 |
+| 按 pytest 夹具把源码复制到临时目录再跑 | `parser_crashed`，退出码相同，`elapsed_ms` 11,953 | 前置复制把耗时推到 12 秒，离 15 秒上限只剩 3 秒 |
+| pytest 里跑（同一夹具） | `parser_timeout` | 多出的开销把总时长顶过 15 秒，监督者先到期限 |
+
+也就是说这项用例本身就贴着预算边缘：前置的封存复制约 3.5 秒、CPU 配额固定 5 秒，合计对 15 秒上限余量很小；机器一忙，期望的 `parser_crashed` 就变成 `parser_timeout`。这解释了这一类“单独跑也偶发、全量里偶发”的抖动形态，也提示生产侧 10 秒墙钟预算与 5 秒 CPU 配额叠加时同样容易触发超时分支（仍是受控失败，不是越界）。
+
+仍未取得 `OSError` 的调用栈，因此不改产品代码；后续若要收口，应在守卫下反复跑单项并保留首个完整 traceback。
