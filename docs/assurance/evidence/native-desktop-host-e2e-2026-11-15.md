@@ -98,3 +98,23 @@ PowerShell 7 下使用仓库工装与 Windows SDK MakeAppx 10.0.26100.9457 完�
 香港时间 10:19–10:21，WebView2 从打包入口加载，正常 IPC 使用专用会话命名空间和隔离 SQLite 交叉设备夹具，Chrome 走同一生产 Web 代理。12 项全部通过：首个本机账户为管理员、原生界面创建车库车辆、离线计划包含一条车库上下文、加密离线包 12,471 B、会话重置回到匿名、第二账户为研究员、旧所有者槽位锁定与解锁标记、同账户 Web 登录、Web 车库读回原生车辆及字段。`result.json` 为 752 B，SHA-256 `9769494bf1718ac164984d043b677e69cbdc12880455cac2fd0e48465ae1ab1f`。
 
 首轮在 Web 车库读回步骤失败，原因是无头 Chrome 默认 800×600 视口触发窄屏导航，工装按桌面导航标签找不到入口；改为 1440×1000 后同一构建与夹具通过。该差异属工装视口，不改产品。宿主、Chrome、夹具随后退出，19222／19223／18986 端口均可重新绑定。正式签名安装、Win10、macOS 与生产端点继续待验。
+
+## 2026-12-03 NSIS 打包尝试与阻塞
+
+首次对当前 `main`（`18262aa`）执行 `npm run desktop:build`，目标是拿到未签名 NSIS 安装包，验证打包布局（签名与正式部署仍不在本机范围）。
+
+**结论：release 构建通过，NSIS 打包卡在工具下载，属环境问题。**
+
+| 尝试 | 结果 | 耗时 |
+| --- | --- | ---: |
+| 1 | Rust release 构建成功，打包阶段下载 `nsis-3.11.zip` 报 `io: os error 10055`（WSAENOBUFS，套接字缓冲区不足） | 6.7 分钟 |
+| 2 | 重新构建成功；NSIS 下载并解压成功，随后下载 `nsis_tauri_utils.dll` 报 `timeout: global` | 13.0 分钟 |
+| 3 | 重新构建成功；NSIS 目录被判缺失后重下，再次 `timeout: global` | 4.5 分钟 |
+
+构建产物本身是好的：`apps/desktop/src-tauri/target/release/tire-desktop.exe`，9,661,440 B，SHA-256 `76f7356cfca29698cf654e625d1600de2ea5259c2329dc28e3f23d5c29de2ed9`；前端 `apps/desktop/dist` 2,011,214 B；构建 6 个 dead-code 警告、无错误。
+
+阻塞点是 Tauri 打包器从 GitHub Release 拉 `nsis-3.11.zip` 与 `nsis_tauri_utils.dll`：本机当前对这两个下载时好时坏，而打包步骤有 global 超时，超时即整体失败。`useLocalToolsDir` 下 `target/.tauri` 为空，说明工具没落盘就被判超时。
+
+顺带记录一处同类现象：第一次失败的 `os error 10055` 是 Winsock 缓冲区耗尽，和默认全量里那类“负载高时 `<external>:615`／`:623` 抛 `OSError`”指向同一类本机资源压力，但两者没有直接因果关系，这里只作事实记录。
+
+清理：`apps/desktop/src-tauri/target` 共 1.66 GB／3,861 个文件，已删除；`apps/desktop/dist` 是构建中间产物，一并清理。安装包、签名、安装／升级验证仍待正式环境。
