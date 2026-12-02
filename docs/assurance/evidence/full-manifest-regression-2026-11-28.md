@@ -1323,3 +1323,15 @@ R24 与 R25 是同一份源码（只差未提交诊断），失败数从 3 变 4
 失败集中在文档正文／向量这条链路：`test_document_text.py` 21 项、`test_original_text_retrieval.py` 2 项、`test_text_embeddings.py` 1 项、`test_document_pdf.py` 1 项。
 
 单模块复现与直接测量表明原因是解析前置开销：`copy_verified` 在本机稳定约 10 秒（详见[前置拷贝测量](v1-parser-copy-timing-2026-11-29.md#2026-12-03-前置拷贝为何变慢新文件首次读取被扫描)），`workspace-pdf-text` 的隔离解析被 10 秒预算终止，接口返回 503 `parser_timeout`。这是环境侧性能问题，不是当轮代码回归；因此没有把它算作交付失败，也没有改动产品代码。
+
+## 2026-12-03 R30 中止：同一解析超时，覆盖面更大
+
+01:23 再次启动默认全量（`39aedd0`），到第 63 例时已有 19 项失败，全部来自同一个共享助手：`apps/api/tests/test_document_text.py:44` 的索引断言。失败模块是 `test_ai_original_text.py`（16 项）与 `test_original_text_retrieval.py`（3 项）。
+
+用 runner 单跑 `test_ai_original_text.py` 复核：18 通过／16 失败，失败项的报错位置同样落在 `test_document_text.py:44`，即“建正文索引”这一步收到 503。也就是说这不是新的失败面，仍是解析超时，只是这次连 AI 正文分析那组测试也要先建索引，所以从第 1 例就开始失败。
+
+同时排除了一个怀疑：01:50 新封存的解析包并不会让执行路径变慢。把 `TI_PARSER_BUNDLE_ROOT` 指到空目录（等于禁用封存包、退回源码副本）后，同一请求的 `elapsed_ms` 为 8,125／9,562／8,329，与启用封存包时的 8,281／9,468 没有区别。
+
+当前基线：`document_pdf_invalid` 这种最轻的请求也要 8–9.5 秒才返回，预算 10 秒只剩 0.5–2 秒余量；只要机器上有别的任务（01:23 时另一个项目的 pytest 正占着一个核），PDF 索引就成片超时。
+
+两轮中止的槽各 0.11 GB，已清理。
