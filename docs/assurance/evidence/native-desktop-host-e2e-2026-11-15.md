@@ -118,3 +118,18 @@ PowerShell 7 下使用仓库工装与 Windows SDK MakeAppx 10.0.26100.9457 完�
 顺带记录一处同类现象：第一次失败的 `os error 10055` 是 Winsock 缓冲区耗尽，和默认全量里那类“负载高时 `<external>:615`／`:623` 抛 `OSError`”指向同一类本机资源压力，但两者没有直接因果关系，这里只作事实记录。
 
 清理：`apps/desktop/src-tauri/target` 共 1.66 GB／3,861 个文件，已删除；`apps/desktop/dist` 是构建中间产物，一并清理。安装包、签名、安装／升级验证仍待正式环境。
+
+## 2026-12-03 解析包封存（HEAD 版本）
+
+`data/parser-bundles/sha256/` 里原有 13 个封存包都是 2026-11-30 之前的源码，与当前 `main` 不匹配。按现行代码重新封存并校验：
+
+| 项 | 值 |
+| --- | --- |
+| bundle_id | `436b115878b3c9c6b933b3380219e36173e7c222e8dc891d66f187e4312cc588` |
+| 文件数 | 208（含 `manifest.json` 共 209 个文件） |
+| 体积 | 2.96 MB，`manifest.json` 28,055 B |
+| 协议 | `parser-json@2` |
+| 限额 | `wall_seconds` 10.0、`cpu_seconds` 5、`memory_bytes` 402,653,184、`max_concurrent` 2 |
+| 封存耗时 | 12.25 秒；`verify_bundle` 复核 1.05 秒 |
+
+封存包在 `data/` 下，属构建产物不入库；重新生成只要十几秒。这条解决的是“分发用解析包与源码不一致”，安装包与签名仍待正式环境。
