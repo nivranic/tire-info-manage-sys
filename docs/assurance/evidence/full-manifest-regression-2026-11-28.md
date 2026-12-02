@@ -1169,3 +1169,49 @@ R22 的“少一个 echo 子进程”在本轮不再出现，说明那次是全�
 ### 结论
 
 R24 不是零失败全量，3 项真实失败保留。R23（`efb0512`）与 R24（`15dc212`）的源码只差文档，前者 0 失败、后者 3 失败，说明这类 `OSError` 与代码内容无关，是环境／时序相关的偶发；根因仍待 traceback 定位。
+
+## 2026-12-02 R25 默认全量：4 项 `OSError`，且都是快速失败（`15dc212`）
+
+12:56–15:20 在 `15dc212` 上执行默认全量，槽 `.artifacts/v1-15ae14/`，用时 2 小时 24 分。终态 **6,073 通过、4 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 输入一致性：`source-before`／`after` 各 155,597 B 同一 SHA-256 `82ff71d9…`，874 个托管文件一致；`resources_closed=true`；selfcheck 全过；意外拒绝 0、真实 Provider 调用 0、正式库未启动。
+- 解析子进程探针全部成对：echo 6／6、crash 2／2、hang 2／2，其余 memory／cpu／stderr／malformed／nonfinite／environment／network_guard／spawn 各 1／1。
+
+### 失败明细
+
+| 用例 | 阶段 | 耗时 | 类型 | 位置 |
+| --- | --- | ---: | --- | --- |
+| `test_api_key_inventory_review.py::test_expected_account_header_is_single_closed_and_required` | call | 0.3 s | `OSError` | `<external>:623` |
+| `test_parser_runtime.py::test_real_child_matches_fixed_pure_parser` | call | 0.5 s | `OSError` | `<external>:623` |
+| 同上（另一参数） | call | 0.6 s | `OSError` | `<external>:623` |
+| `test_parser_runtime.py::test_child_failures_are_bounded_killed_and_reaped` | call | 0.6 s | `OSError` | `<external>:615` |
+
+**新证据**：四项都是 0.3–0.6 秒内失败，说明它们不是“预算耗尽”那一路（那一类会在 10–15 秒后以 `parser_timeout` 或断言失败出现，见上一节的三条件实测）。这批 `OSError` 在用例刚开始、子进程还没真正跑起来时就抛了，指向创建／清理阶段而非解析阶段。
+
+### 诊断补丁与两次失败尝试
+
+为拿到 `<external>` 的真实路径，临时在 `scripts/run_api_worker_regression.py` 加了 12 行诊断：命中 `OSError` 时把原始 `crash_path`、行号和消息首行写到 `--output-root` 下的 `oserr-diag.log`。两点必须记录：
+
+1. 第一版用环境变量开关，**没有生效**——runner 在 `bootstrap()` 里会删除所有 `TI_*`／凭据类环境变量并把 `TEMP` 指到运行目录下的 `private/tmp`，开关在 pytest 启动前就被清掉了。
+2. 改成从 `sys.argv` 取 `--output-root` 后，用 `--targets` 只跑 `test_parser_runtime.py` 与 `test_api_key_inventory_review.py` 复现，结果 **0 失败**，说明这类 `OSError` 依赖全量运行积累的环境，不是模块内自洽的问题。
+
+因此本轮**没有**捕获到真实路径。诊断补丁未提交，已 `git checkout` 还原，产品代码零改动。R25 的 `source-before` 摘要 `82ff71d9…` 与 R22–R24 的 `9630d5e8…` 不同，正是因为运行时带着这段未提交诊断；`source-before` 与 `source-after` 仍彼此一致。
+
+### 回执
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,512 | `971085da94cf5d4675f4f01fb890f332f562a939e5ac58ebfb34b2aeb6effdac` |
+| `junit.xml` | 924,728 | `8d0b1fafa816145b80e61f4d86492b1630133656a62e880706e813e11d06bac8` |
+| `progress.jsonl` | 4,307,335 | `8bea68a58b15019e8297538611babfb599d6ff0aeb5c1228366e0e1c09e11212` |
+| `test-reports.json` | 3,254,333 | `7a6a22b45fbc45f95dfea2bb87d874c885126a4cb613e7eb41777cba98312b09` |
+
+### 三连全量的分布
+
+| 轮次 | 提交 | 计数 | 失败形态 |
+| --- | --- | --- | --- |
+| R23 | `efb0512` | 6,077／0／61／0 | 无 |
+| R24 | `15dc212` | 6,074／3／61／0 | `OSError` 于 `<external>:615`／`:623` |
+| R25 | `15dc212` | 6,073／4／61／0 | 同一对位置，均为 0.3–0.6 s 快速失败 |
+
+R24 与 R25 是同一份源码（只差未提交诊断），失败数从 3 变 4、失败模块换了三个，进一步说明这是环境相关抖动，不是某个模块的确定性缺陷。
