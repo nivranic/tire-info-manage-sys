@@ -1215,3 +1215,40 @@ R24 不是零失败全量，3 项真实失败保留。R23（`efb0512`）与 R24�
 | R25 | `15dc212` | 6,073／4／61／0 | 同一对位置，均为 0.3–0.6 s 快速失败 |
 
 R24 与 R25 是同一份源码（只差未提交诊断），失败数从 3 变 4、失败模块换了三个，进一步说明这是环境相关抖动，不是某个模块的确定性缺陷。
+
+## 2026-12-02 R26 默认全量：2 项 `OSError`，诊断仍未落盘（`15dc212` + 未提交诊断）
+
+15:34–18:10 在 `15dc212` 上执行默认全量，槽 `.artifacts/v1-acdcae/`，用时 2 小时 36 分。终态 **6,075 通过、2 失败、61 条件跳过、0 未完成**，runner／pytest 退出码 **3／1**。
+
+- 输入一致性：`source-before`／`after` 各 155,597 B 同一 SHA-256 `76cefd4c…`（运行时带未提交诊断，故与 `9630d5e8…` 不同），874 个托管文件一致；`resources_closed=true`；意外拒绝 0、真实 Provider 调用 0、正式库未启动；echo 探针 6／6。
+
+| 用例 | 阶段 | 耗时 | 类型 | 位置 |
+| --- | --- | ---: | --- | --- |
+| `test_samr_monitoring.py::test_pause_or_revision_during_fetch_blocks_adoption_and_delivery` | setup | 0.3 s | `OSError` | `<external>:615` |
+| `test_vehicle_pdf_runtime.py::test_reconstructed_old_nine_keeps_json_and_rejects_pdf` | call | 6.5 s | `OSError` | `<external>:615` |
+
+### 诊断为什么又没写出来
+
+补丁本身生效了（`safe_failure` 里已插入调用，行 478／500），但诊断文件的路径是相对路径：`bootstrap()` 在 `os.chdir(private)` 之后 cwd 变成 `<out>/private`，于是实际目标是 `<out>/private/.artifacts/<slot>/oserr-diag.log`；该父目录不存在，`open(..., 'a')` 抛 `FileNotFoundError`，被补丁自己的 `except OSError` 吞掉，所以既没有文件也没有报错。
+
+这是补丁的缺陷，不是失败本身的问题。下一轮把目标改成 `main()` 里已解析好的绝对输出目录、或先 `mkdir(parents=True, exist_ok=True)`，再接一次全量。
+
+### 回执
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `result.json` | 52,599 | `637633ea430aaeffda26e794d02f9381f6cf2b458589ff8d347227d6a40bdf39` |
+| `junit.xml` | 924,536 | `55bc4f74f37b97ab59bc01dace24c586c771a9ee6dcf5f5a21dd55890b5e1a7b` |
+| `progress.jsonl` | 4,306,802 | `ce0f812b522fa378c506591bbfd076db16bacb6d8d5496788a0875dcc85b6fb0` |
+| `test-reports.json` | 3,253,766 | `9fa6eb98ba10fa3c6320a4e2c93e156cd0a95e4ec358922ae827429cf2dbca29` |
+
+### 四连全量
+
+| 轮次 | 提交 | 计数 | 失败位置 |
+| --- | --- | --- | --- |
+| R23 | `efb0512` | 6,077／0／61／0 | 无 |
+| R24 | `15dc212` | 6,074／3／61／0 | `<external>:615`／`:623` |
+| R25 | `15dc212` | 6,073／4／61／0 | `<external>:615`／`:623` |
+| R26 | `15dc212` | 6,075／2／61／0 | `<external>:615` |
+
+四轮同一份产品源码，失败数在 0–4 之间波动，位置始终是同一对；失败模块每轮都不同。这已经能排除“某个模块的确定性缺陷”，但仍缺一份带真实路径的证据来定位。
