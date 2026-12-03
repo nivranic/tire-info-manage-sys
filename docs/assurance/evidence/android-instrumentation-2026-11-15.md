@@ -148,3 +148,22 @@ gradlew.bat app:connectedAndroidTest -PtireTestBuildType=offlineQa `
 ### 边界
 
 与 Web 的双向车库（同账户各建一辆车并互读）本轮未跑；真机、签名包与正式端点仍未验证。AVD 暂留到双向车库复验完成后再删。
+
+## 2026-12-03 模拟器复验（当前 HEAD）
+
+16:20–16:40 香港时间，以当前 `bc18456` 的移动前端（Vite 生产构建 + `cap sync android`）和 OpenJDK 21.0.2、Gradle 8.14.3 构建 `app-offlineQa.apk`，在本机新建的专用 AVD `ti-qa-36`（Android 16／API 36，google_apis x86_64，Pixel 6 模板，`-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5556`）上执行：
+
+```powershell
+gradlew.bat app:connectedAndroidTest -PtireTestBuildType=offlineQa `
+  -PtireApiPort=8000 -PtireSessionNamespace=qa1203 --no-daemon
+```
+
+**177 通过、0 失败、0 错误、0 跳过**，`BUILD SUCCESSFUL in 3m 26s`，JUnit 套件时间 142.228 s。物理设备 `10AG9K2P9S002J1` 全程未操作，`ANDROID_SERIAL` 只指向 `emulator-5556`。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `TEST-ti-qa-36(AVD) - 16-_app-.xml` | 29,340 | `e68005df26f73be6d3e35cfa2c007ac50c801d7288c79af95bdb48a097467a9b` |
+| `app-offlineQa.apk` | 11,614,767 | `6e9ce7277351ed3d1c4b0784d26b0edcbef52ebb5265453171997359462f6c5c` |
+| `app-offlineQa-androidTest.apk` | 1,016,643 | `54a644e436e809b00474a317769985444801879298d364f7aafb3990c41584c3` |
+
+本轮 AVD 是本机新建的：接手时 `emulator -list-avds` 为空，只有物理设备连接。系统镜像用 SDK 里既有的 `system-images;android-36;google_apis;x86_64`，没有下载新镜像。

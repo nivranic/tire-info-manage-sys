@@ -113,3 +113,11 @@ node scripts/native_android_web_core_qa.mjs --adb <ADB> --aapt <AAPT> --apk <off
 ### 边界
 
 双向车库只覆盖同一本机夹具上的车库读写，不涉及正式端点、签名包与真机；离线包与设备同步能力另由 instrumentation 与桌面链路覆盖。
+
+## 2026-12-03 Android 16 与 Web 双向车库（当前 HEAD）
+
+同一 AVD `ti-qa-36` 与当前 `bc18456` 的生产 Web 构建（`/api` 代理到 18976 的 `native_cross_device_fixture`）运行 `scripts/native_android_web_core_qa.mjs`，使用独立 ADB 服务端口 `15037` 与 `--device-api-port 8000`（APK 内端口）＋脚本自建 `adb reverse`：
+
+**9／9 通过**，回执 822 B、`7c1fa4c06cd596b2ee54a43b8b62478c1a0f649da9fa88a78af8816847db2b63`。九项覆盖移动原生通道、移动端注册管理员、移动端建车、Web 同账户登录并读回移动车辆及字段、Web 建车、移动端读回 Web 车辆、以及移动端保留自己创建的车辆。收尾状态：Chromium 关闭、`adb forward`／`reverse` 映射移除、`offlineqa` 包移除。
+
+边界：这是隔离 SQLite 夹具与模拟器，不是生产部署；物理设备未操作。
