@@ -78,3 +78,33 @@
 - 这是 **dev-server 形态**的 Tauri debug 宿主，与仓库既有复验口径一致；NSIS 安装包、正式签名、Win10／macOS／Linux 仍未验证。
 - 本轮 Rust 工具链可用（`cargo 1.93.0`），`src-tauri/target` 是空的，debug 宿主从源码重建；旧文档“本地未安装 Rust”的说法已过时。
 - Android 模拟器没有可用 AVD（`adb devices` 里的 `10AG9K2P9S002J1` 是已连接的物理设备，按要求不操作），模拟器复验仍待办。
+
+## 2026-12-03 全量复验（当前 HEAD，含按需执行副本）
+
+16:20–16:40 香港时间，以当前 `bc18456` 的生产 Web 构建（`TI_NEXT_DIST_DIR=.next-wcag`，`/api` 代理到 18976）复验客户端。夹具分两种：WCAG 与 SU7 核心链路用 `scripts/su7_candidate_qa.py`（`v1-su7-candidate`，字节钉死的两份倍耐力原件与 SU7 官方 PDF），桌面与跨设备用 `scripts/native_cross_device_fixture.py`；桌面宿主是 Tauri debug（`TI_DESKTOP_API_PORT=18976`、WebView2 CDP 19920、Vite 1420），Web 侧是无头 Chrome `158.0.8127.89` 的 CDP 19921（1440×1000）。
+
+| 复验项 | 结果 | 回执 |
+| --- | --- | --- |
+| WCAG（Chrome `158.0.8127.89`，`--browser-zoom --su7-fixture`） | **29／29**，0 失败 | 7,495 B，`f18aeddf7a61a75ca7de4c071c5ddfa5850fab083ea99e7bc4f3285a14eef6dd` |
+| WCAG（Edge `158.0.4370.45`，同上） | **29／29**，0 失败 | 7,492 B，`83658937ba3adb15ff1027c60bdeb5a04f653373a475deb0fcf37cb535fac663` |
+| SU7 核心链路（Chrome，同一夹具） | **9／9** | 3,176 B，`b8898476fc2b42290c7d1f0f31d2b34d2008bff9d654a959aba437a95399bfa5` |
+| Windows／Web 桌面核心链路（Tauri debug 0.1.0） | **12／12**，离线包 12,471 B | 749 B，`4f3dcccd33199db28d1bad9495bbc1686c90eb2080ea172914b95000e3bf596f` |
+
+WCAG 的 29 项覆盖 14 次 axe 扫描（标签 `wcag2a`／`wcag2aa`／`wcag22a`／`wcag22aa`／`best-practice`）、实际 200% 页面缩放、登录错误焦点与 SU7 原件焦点；桌面 12 项包含原生首个管理员、原生建车、离线包 12,471 B、安全会话重置、第二账户与旧所有者解锁、Web 同账户读回原生车辆字段。
+
+### Safety Gate 周报：自动化停在同意边界
+
+同一构建上跑 `scripts/safety_gate_weekly_browser_qa.mjs` 两次都未进入索引：
+
+- 对 SU7 候选夹具：`index_button_missing`（该夹具不提供 Safety Gate 索引入口，符合其定位）；
+- 对全新隔离 API：`index_consent_required`——实时来源抓取需要人工授予同意，自动化脚本按设计不代替人点同意。
+
+因此索引 1,126 份、`Report-2021-15`、45 条告警日期与原件面板这组验证仍只有在交互式会话里可复现；最近一次成功回执是 2026-12-02 的 8／8（见 [Safety Gate 索引回执](safety-gate-index-2026-12-01.md#界面复验03090311)）。本轮没有把“脚本停下”算作产品失败，也没有为绕过同意而改代码或改夹具。
+
+### Android：本轮无可用的模拟器
+
+`emulator -list-avds` 为空，`adb devices` 只有已连接的物理设备 `10AG9K2P9S002J1`，按约定不操作真机，也没有新建 AVD 或下载系统镜像。Android 16／API 36 模拟器 instrumentation 177／177 与 Android／Web 双向车库 9／9 仍是 2026-12-02 的 R12 回执。
+
+### 清理
+
+本轮自产浏览器配置、夹具槽、Next 隔离构建与 Rust `src-tauri/target` 共 6.27 GB（其中 target 5.89 GB）已清理；冻结原件与 `pirelli/research/` 未动。
