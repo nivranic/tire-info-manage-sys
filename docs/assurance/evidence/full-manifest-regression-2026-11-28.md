@@ -1335,3 +1335,19 @@ R24 与 R25 是同一份源码（只差未提交诊断），失败数从 3 变 4
 当前基线：`document_pdf_invalid` 这种最轻的请求也要 8–9.5 秒才返回，预算 10 秒只剩 0.5–2 秒余量；只要机器上有别的任务（01:23 时另一个项目的 pytest 正占着一个核），PDF 索引就成片超时。
 
 两轮中止的槽各 0.11 GB，已清理。
+
+## 2026-12-03 R32 裁剪执行副本后的默认全量
+
+12:55 启动的默认全量（未传 `--targets`，槽 `.artifacts/v1-5ca93e/`），基于 R29／R30 的同一前台状态与当天的执行副本裁剪改动。终态 **6,072 通过／3 失败／61 条件跳过／0 未完成**，runner／pytest 退出码 3／1，分类 `raw_verdict_preserved`，运行 156.9 分钟（R29／R30 分别在第 264／63 例中止）。`result.json` 52,599 B、SHA-256 `06a7c71c590ce690254a323b8e7b90adae9a0638d61dbb90e1525e79e1788a8a`，874 项受管源码首尾一致，只读备份未变，资源关闭，守卫意外拒绝与真实 Provider／接收端调用均为 0。
+
+R29／R30 的解析级联没有复现：文档正文、向量与 AI 正文模块全部通过。3 项失败都在 `test_vehicle_binary_reparse.py`：
+
+| 用例 | 报错 | 位置 |
+| --- | --- | --- |
+| `test_private_binary_golden_release_positive_gate_is_reachable_without_facts` | `IndexError` | `test_vehicle_binary_reparse.py:283` |
+| `test_binary_golden_required_gate_cannot_be_acknowledged_away` | `AssertionError` | `test_vehicle_binary_reparse.py:316` |
+| `test_binary_golden_required_gate_cannot_be_acknowledged_away` | `IndexError` | `test_vehicle_binary_reparse.py:309` |
+
+该模块单独以 pytest 运行 **21／21**（388 秒）、以 runner 单跑同样退出码 0，说明失败依赖全量上下文（模块间状态或顺序），与本轮改动无直接对应；根因未定位，如实保留。执行副本裁剪的实现与实测见[计时记录](v1-parser-copy-timing-2026-11-29.md#2026-12-03-执行副本按需裁剪r32)。
+
+槽 12.27 GB／213,641 个文件已清理；冻结原件与 `AGENTS.md` 私有清单复核一致。
