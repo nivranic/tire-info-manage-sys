@@ -6,7 +6,7 @@
 - 客户端：`apps/web`、`apps/desktop`、`apps/mobile`、`packages` 自 `a9f411c` 起 **0 行改动**。R120 在 `eeb3ae7` 上复验 WCAG 双浏览器各 **29／29**、SU7 核心 **9／9**；Safety Gate 周报因本机无法解析 `ec.europa.eu`（`upstream_timeout`）未通过，待网络恢复重跑。工作区类型检查 4/4 通过，JS 单元测试 **123／123**（web 69、desktop 22、mobile 24、pwa 8）。Windows/Web 12／12 与 Android 177／177 仍为 R12 回执，本轮未重跑。
 - 已知边界：两个轮胎 SKU 的证据包为 82,445 B，超过 44,000 B 上限；单 SKU 42,385 B（96.3%），其中字段分辨材料占 80.5%。界面只发单个轮胎引用；`report_acceptance.py` 与 `knowledge_acceptance.py` 已改为单变体成包并显式断言两变体 422。
 - 分发封存：新封存解析包经 `verify_bundle` 接受（18 个解析器、`limits` 10 s／2 并发），改动限额的旧式清单被拒（`parser_bundle_integrity_failed`）；[回执](assurance/evidence/parser-bundle-reseal-2026-12-01.md)。正式安装包布局与签名仍需部署验收。
-- 主要阻塞：正式部署与目标平台验证、获准来源许可、真人 Golden（0／6，解析器评估批准亦返回 `golden_set_required`）、真实 OpenAI Responses 与 EPREL 凭据、分发重新封存解析包。另需正式 Windows 主机的杀毒排除基线：本机带实时防护且并发负载时，解析前置约 9 秒、只剩约 1 秒余量，PDF 正文索引会 503 `parser_timeout`（[实测](assurance/evidence/v1-parser-copy-timing-2026-11-29.md#2026-12-03-前置拷贝为何变慢新文件首次读取被扫描)）。
+- 主要阻塞：正式部署与目标平台验证、获准来源许可、真人 Golden（0／6，解析器评估批准亦返回 `golden_set_required`）、真实 OpenAI Responses 与 EPREL 凭据、分发重新封存解析包。另建议正式 Windows 主机配杀毒排除基线：本机带实时防护且并发负载时，解析前置一度约 9 秒、只剩约 1 秒余量，PDF 正文索引会 503 `parser_timeout`（[实测](assurance/evidence/v1-parser-copy-timing-2026-11-29.md#2026-12-03-前置拷贝为何变慢新文件首次读取被扫描)）；2026-12-03 起执行副本按需裁剪，PDF 索引只复制 2 个模块、整体 0.7 秒，轮胎类来源 199／208 个文件、约 3.5 秒，R32 默认全量 **6,072／3／61／0**（3 项在 `test_vehicle_binary_reparse.py`，单模块复跑 21／21）（[裁剪记录](assurance/evidence/v1-parser-copy-timing-2026-11-29.md#2026-12-03-执行副本按需裁剪r32)）。
 - 以下按轮次保存现场记录；以本节为准，细节见各轮与 [全局交接](AGENT-HANDOFF-2026-11-30-GLOBAL.md)、[发布验收表](assurance/v1-release-status.md)。
 
 ## 2026-11-30 R12 最新 main 接手轮（本轮已归档）

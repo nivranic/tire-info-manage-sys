@@ -25,7 +25,7 @@ class ChildDenied(PermissionError):
 
 # Public source bytes, never runtime arguments or credential-derived digests.
 REVIEWED = {
-    'apps/api/tests/test_parser_runtime.py': 'd54d874690d4ebe29ee1585cfd41a4fd371a9420b138a4e0743fc70247ec2c17',
+    'apps/api/tests/test_parser_runtime.py': '1b28b1d53ff33cc521856127020927e0ad0654f9c455e62d99564953fd4759d4',
     'apps/api/tests/test_parser_bundles.py': '3efa84f2c05a2eb70c09e5137d786a7068454840e451953380417e24ed1a45d6',
     'apps/api/tests/test_adapter_import_behavior.py': 'f6e90fccaa27f1c9ebf4957dbc9e42e9113889d081e0ec6d0ec027c8c8962500',
     'apps/api/tests/test_auth_governance.py': 'd998440e56f7f131944ba033961157a90ca0474d461c21446375047887a99213',
@@ -35,9 +35,9 @@ REVIEWED = {
     'apps/api/tests/test_raw_captures.py': '4babf4ceb7747087ba2ae08e172c34abb51c8f2daaca3bf83de03e6048a420c1',
     'apps/api/tests/test_device_ai_public_contract.py': '54d0bf931d0b08abdf3e8e8312d77f6ae937f6c9d0c3d35d1c6b7102e12f2312',
     'apps/api/tests/test_device_ai_routes_prepare.py': 'b2b2d8bd1dafae78307382ad9197652518908f0a524ae4eba5492488ca944c67',
-    'apps/api/tire_api/parser_child.py': 'ff5b0f41009b435640ddde8beca676fa9b2d45f496cff59ef9d6278fba081487',
+    'apps/api/tire_api/parser_child.py': '1fc1b77d0e5143e8b07305dbd4d4792f2bd628a361c7b3a347582ca1f0861202',
     'apps/api/tire_api/parser_limits.py': 'af8b43d7e352e4b35126e743a3e63e16c5c54fcb9ac3e8e7853dc8bc1cc1adf6',
-    'apps/api/tire_api/parser_runtime.py': '93ac4d45abc48a205a3dd86aca958f1abef65b7cea3d97c3bac393af4b78142e',
+    'apps/api/tire_api/parser_runtime.py': 'c454850bfa78475fb8ac87d145ee2683d616708fb3e4d41882f186b64baf4815',
     'apps/api/tire_api/manage.py': '0d43a515179690f027cfebacfbc40ff069e28561dbcb7b858c4dba8c82684f83',
     'scripts/identity_contract.py': 'd518bf77981005c7808279119326f9c05eb77643a10cdb9e4e26b3939623ea05',
     'packages/api-client/tests/device-ai/json-esm-hook.mjs': 'f4327b15575b1f82f5bbc48469f84990a6b9127f6eb17ff4973b7a7fa6e5404d',

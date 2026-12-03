@@ -229,6 +229,7 @@ def test_process_concurrency_never_exceeds_two(monkeypatch, tmp_path):
     # Six requests need three waves of verified copying, execution and cleanup.
     # This checks concurrency, not that all three waves fit one 8s wall budget.
     monkeypatch.setattr(runtime, 'TIMEOUT_SECONDS', 3 * runtime.TIMEOUT_SECONDS)
+    monkeypatch.setattr(runtime, 'QUEUE_SECONDS', 3 * runtime.QUEUE_SECONDS)
     original = runtime.subprocess.Popen
     processes, counts, lock = [], [], threading.Lock()
     first_wave = threading.Barrier(runtime.MAX_CONCURRENT)
@@ -324,14 +325,15 @@ def test_preparation_budget_stops_before_process_spawn(monkeypatch, stage, failu
 
 
 @pytest.mark.parametrize('stage', ['source_read', 'destination_write', 'destination_read',
-                                   'source_recheck', 'result_recheck'])
+                                   'result_recheck'])
 @pytest.mark.parametrize('failure', ['timeout', 'cancelled'])
 def test_file_preparation_and_result_checks_stop_after_expired_io(monkeypatch, stage, failure):
     """A completed slow operation must not be followed by another file open."""
     clock = {'now': 100.0}
     observed = {'running': False, 'expired': False, 'phase': None, 'later_opens': [], 'processes': []}
-    counts = {'source': 0, 'destination': 0}
+    counts = {'destination': 0}
     original_run, original_tree = runtime._run_sync, runtime.bundles._tree
+    original_files = runtime.bundles.execution_files
     original_open, original_fsync, original_popen = Path.open, os.fsync, runtime.subprocess.Popen
     monkeypatch.setattr(runtime, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=time.sleep))
 
@@ -349,14 +351,23 @@ def test_file_preparation_and_result_checks_stop_after_expired_io(monkeypatch, s
         finally:
             observed['running'] = False
 
+    def files(root, manifest, entries, **kwargs):
+        previous = observed['phase']
+        if observed['running']:
+            observed['phase'] = 'source_read'
+        try:
+            return original_files(root, manifest, entries, **kwargs)
+        finally:
+            observed['phase'] = previous
+
     def tree(root, **kwargs):
         previous = observed['phase']
         if observed['running']:
             kind = 'source' if Path(root) == runtime._ROOT else 'destination'
-            counts[kind] += 1
-            observed['phase'] = ({('source', 1): 'source_read', ('source', 2): 'source_recheck',
-                                  ('destination', 1): 'destination_read',
-                                  ('destination', 2): 'result_recheck'}.get((kind, counts[kind])))
+            if kind == 'destination':
+                counts['destination'] += 1
+                observed['phase'] = ({1: 'destination_read',
+                                      2: 'result_recheck'}.get(counts['destination']))
         try:
             return original_tree(root, **kwargs)
         finally:
@@ -401,6 +412,7 @@ def test_file_preparation_and_result_checks_stop_after_expired_io(monkeypatch, s
 
     monkeypatch.setattr(runtime, '_run_sync', run)
     monkeypatch.setattr(runtime.bundles, '_tree', tree)
+    monkeypatch.setattr(runtime.bundles, 'execution_files', files)
     monkeypatch.setattr(Path, 'open', open_file)
     monkeypatch.setattr(os, 'fsync', fsync)
     monkeypatch.setattr(runtime.subprocess, 'Popen', popen)

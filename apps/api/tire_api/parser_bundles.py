@@ -3,6 +3,7 @@
 Immutability is an application/storage contract, not an OS-user security sandbox.
 Only a manifest supplied by the trusted deployment registry authorizes execution.
 """
+import ast
 import hashlib
 import importlib.metadata
 import json
@@ -211,6 +212,170 @@ def _metadata(values):
             for name, data in sorted(values.items())}
 
 
+_PACKAGE = 'tire_api'
+
+
+_IMPORT_LINE = re.compile(r'^[ \t]*(?:from[ \t]+([.\w]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n(]*)|import[ \t]+([\w.]+))', re.MULTILINE)
+_IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
+
+
+def _imported_names(relative, data):
+    """Collect candidate intra-package modules referenced by one source file.
+
+    Only names are returned; resolution against the manifest happens later, so
+    an import of a member (``from .domain import Tire``) costs one lookup and
+    disappears when no matching module exists. The scan is line based because a
+    full syntax walk over every module cost several seconds per parse; anything
+    it over-includes is still verified against the manifest.
+    """
+    try:
+        text = data.decode('utf-8')
+    except UnicodeError:
+        raise BundleError('parser_bundle_integrity_failed') from None
+    base = relative.split('/')[:-1]
+    names = set()
+    for match in _IMPORT_LINE.finditer(text):
+        module = match.group(1)
+        if module is not None:
+            level = len(module) - len(module.lstrip('.'))
+            rest = [part for part in module[level:].split('.') if part]
+            prefix = base[:]
+            for _ in range(max(level - 1, 0)):
+                prefix = prefix[:-1]
+            root = tuple(prefix + rest)
+            names.add(root)
+            if rest and rest[0] == _PACKAGE:
+                names.add(tuple(rest[1:]))
+            imported = match.group(2) or ''
+            for alias in imported.strip().strip('()').split(','):
+                token = alias.strip().split(' ')[0] if alias.strip() else ''
+                if _IDENTIFIER.fullmatch(token or ''):
+                    names.add(root + (token,))
+        else:
+            for value in match.group(3).split(','):
+                parts = value.strip().split('.')
+                if parts and parts[0] == _PACKAGE:
+                    names.add(tuple(parts[1:]))
+    return names
+
+
+def _resolve_module(names, files):
+    for index in range(len(names), 0, -1):
+        parts = names[:index]
+        if any(not part or part in {'.', '..'} for part in parts):
+            continue
+        candidate = '/'.join(parts)
+        for suffix in ('.py', '/__init__.py'):
+            if candidate + suffix in files:
+                return candidate + suffix
+    return None
+
+
+def _package_inits(relative, files):
+    parts = relative.split('/')[:-1]
+    values = ['__init__.py']
+    for index in range(1, len(parts) + 1):
+        values.append('/'.join(parts[:index]) + '/__init__.py')
+    return [value for value in values if value in files]
+
+
+def _named_root(package_root):
+    root = _plain_path(Path(package_root), directory=True)
+    return root, (root.resolve(strict=True) if os.name == 'nt' else None)
+
+
+def _named_bytes(root, resolved_root, name, checkpoint=None):
+    """Read one manifested module after a leaf-level link check.
+
+    Directory components are validated once per root by the caller; repeating
+    that walk for every file was the dominant cost of the closure scan.
+    """
+    _checkpoint(checkpoint)
+    path = _filesystem_path(root / name)
+    info = _no_link_stat(path)
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or (resolved_root is not None and path.resolve(strict=True) != resolved_root / name)):
+        raise BundleError('parser_bundle_link_forbidden')
+    try:
+        with path.open('rb') as stream:
+            data = stream.read(MAX_FILE_BYTES + 1)
+    except OSError:
+        raise BundleError('parser_bundle_storage_unavailable') from None
+    _checkpoint(checkpoint)
+    if len(data) > MAX_FILE_BYTES:
+        raise BundleError('parser_bundle_integrity_failed')
+    return data
+
+
+def execution_files(package_root, manifest, entries, *, checkpoint=None):
+    """Return the modules one parser needs, verified against the manifest.
+
+    The closure follows intra-package imports from the reviewed entry list, so
+    an execution copy carries the parser and its dependencies instead of the
+    whole tree. Every file read here is checked against the manifest digest and
+    returned, so writing the copy does not read the same bytes twice.
+    """
+    files = manifest['files']
+    root, resolved_root = _named_root(package_root)
+    pending = []
+    for entry in entries:
+        _checked_relative(entry)
+        # Older archived bundles legitimately omit a later capability module;
+        # the manifest decides what exists, and a parser that needs an absent
+        # module still fails when the child imports it.
+        if entry in files:
+            pending.append(entry)
+    if not pending:
+        raise BundleError('parser_bundle_manifest_invalid')
+    found, values = set(), {}
+    while pending:
+        _checkpoint(checkpoint)
+        name = pending.pop()
+        if name in found:
+            continue
+        pending.extend(value for value in _package_inits(name, files) if value not in found)
+        data = _named_bytes(root, resolved_root, name, checkpoint)
+        expected = files[name]
+        if (len(data) != expected['byte_count']
+                or hashlib.sha256(data).hexdigest() != expected['sha256']):
+            raise BundleError('parser_bundle_integrity_failed')
+        found.add(name)
+        values[name] = data
+        for names in _imported_names(name, data):
+            resolved = _resolve_module(names, files)
+            if resolved is not None and resolved not in found:
+                pending.append(resolved)
+    return sorted(values), values
+
+
+def _read_named_tree(package_root, manifest, names, *, checkpoint=None):
+    files = manifest['files']
+    root, resolved_root = _named_root(package_root)
+    values = {}
+    for name in names:
+        _checkpoint(checkpoint)
+        _checked_relative(name)
+        if name not in files:
+            raise BundleError('parser_bundle_manifest_invalid')
+        values[name] = _named_bytes(root, resolved_root, name, checkpoint)
+    if _metadata(values) != {name: files[name] for name in names}:
+        raise BundleError('parser_bundle_integrity_failed')
+    return values
+
+
+def verify_subset(package_root, manifest, names, *, checkpoint=None):
+    """Files must match the expected subset exactly; extras are rejected."""
+    names = list(names)
+    if not names or len(set(names)) != len(names):
+        raise BundleError('parser_bundle_manifest_invalid')
+    values = _tree(package_root, checkpoint=checkpoint)
+    if set(values) != set(names):
+        raise BundleError('parser_bundle_integrity_failed')
+    if _metadata(values) != {name: manifest['files'][name] for name in names}:
+        raise BundleError('parser_bundle_integrity_failed')
+    _checkpoint(checkpoint)
+
+
 def snapshot_manifest(root, parsers, protocol, limits):
     """Internal trusted-source snapshot; never accepts HTTP paths."""
     first = _tree(root, source=True)
@@ -308,12 +473,16 @@ def verify_tree(package_root, manifest, *, checkpoint=None):
     _checkpoint(checkpoint)
 
 
-def copy_verified(package_root, manifest, destination, *, source=False, checkpoint=None):
-    values = _read_matching_tree(package_root, manifest, source=source, checkpoint=checkpoint)
-    _write_verified_copy(package_root, manifest, destination, values, source=source, checkpoint=checkpoint)
+def copy_verified(package_root, manifest, destination, *, source=False, names=None, values=None, checkpoint=None):
+    if values is None:
+        if names is None:
+            values = _read_matching_tree(package_root, manifest, source=source, checkpoint=checkpoint)
+        else:
+            values = _read_named_tree(package_root, manifest, names, checkpoint=checkpoint)
+    _write_verified_copy(package_root, manifest, destination, values, source=source, names=names, checkpoint=checkpoint)
 
 
-def _write_verified_copy(package_root, manifest, destination, values, *, source=False, checkpoint=None):
+def _write_verified_copy(package_root, manifest, destination, values, *, source=False, names=None, checkpoint=None):
     destination = _filesystem_path(destination)
     _checkpoint(checkpoint)
     destination.mkdir(parents=True, exist_ok=False)
@@ -332,9 +501,15 @@ def _write_verified_copy(package_root, manifest, destination, values, *, source=
             stream.flush()
             os.fsync(stream.fileno())
         _checkpoint(checkpoint)
-    verify_tree(destination, manifest, checkpoint=checkpoint)
-    if _metadata(_tree(package_root, source=source, checkpoint=checkpoint)) != manifest['files']:
-        raise BundleError('parser_bundle_integrity_failed')
+    if names is None:
+        verify_tree(destination, manifest, checkpoint=checkpoint)
+        # A full copy rechecks the whole source; a subset copy already verified
+        # each byte it read against the manifest, so a second full tree walk
+        # would only add the cost this path exists to avoid.
+        if _metadata(_tree(package_root, source=source, checkpoint=checkpoint)) != manifest['files']:
+            raise BundleError('parser_bundle_integrity_failed')
+    else:
+        verify_subset(destination, manifest, names, checkpoint=checkpoint)
     _checkpoint(checkpoint)
 
 
@@ -399,7 +574,60 @@ def seal_deployed_bundle():
         raise BundleError('parser_bundle_storage_unavailable') from None
 
 
-def verify_bundle(manifest, *, checkpoint=None, execution_copy_to=None):
+def _check_membership(package_root, manifest, *, checkpoint=None):
+    """Reject any path the manifest does not name, without reading contents.
+
+    The subset copy below opens only the modules one parser needs; this walk
+    keeps the fail-closed property for added files and cache directories at
+    directory-listing cost instead of a full re-read.
+    """
+    root = _plain_path(Path(package_root), directory=True)
+    known = set(manifest['files'])
+    allowed_directories = {'/'.join(name.split('/')[:index]) for name in known
+                           for index in range(1, name.count('/') + 1)}
+    seen = set()
+
+    def walk(directory, prefix):
+        _checkpoint(checkpoint)
+        for entry in sorted(directory.iterdir()):
+            relative = f'{prefix}{entry.name}'
+            info = _no_link_stat(entry)
+            if stat.S_ISDIR(info.st_mode):
+                _plain_path(entry, directory=True)
+                if relative not in allowed_directories:
+                    raise BundleError('parser_bundle_integrity_failed')
+                walk(entry, relative + '/')
+            else:
+                if relative not in known:
+                    raise BundleError('parser_bundle_integrity_failed')
+                seen.add(relative)
+
+    walk(root, '')
+    if seen != known:
+        raise BundleError('parser_bundle_integrity_failed')
+    _checkpoint(checkpoint)
+
+
+def bundle_package_root(manifest, *, checkpoint=None):
+    """Return the verified archive's package root without copying it."""
+    try:
+        root = _store_root() / 'sha256' / manifest['bundle_id']
+        _plain_path(root, directory=True)
+        if {path.name for path in root.iterdir()} != {'manifest.json', 'package'}:
+            raise BundleError('parser_bundle_integrity_failed')
+        package = _plain_path(root / 'package', directory=True)
+        if {path.name for path in package.iterdir()} != {'tire_api'}:
+            raise BundleError('parser_bundle_integrity_failed')
+        package_root = _plain_path(package / 'tire_api', directory=True)
+        _check_membership(package_root, manifest, checkpoint=checkpoint)
+        return package_root
+    except BundleError:
+        raise
+    except OSError:
+        raise BundleError('parser_bundle_storage_unavailable') from None
+
+
+def verify_bundle(manifest, *, checkpoint=None, execution_copy_to=None, execution_files_list=None):
     """Verify the archived bundle and optionally copy its verified bytes for execution."""
     _checkpoint(checkpoint)
     runtime = _policy()
@@ -422,7 +650,10 @@ def verify_bundle(manifest, *, checkpoint=None, execution_copy_to=None):
         if {path.name for path in package.iterdir()} != {'tire_api'}:
             raise BundleError('parser_bundle_integrity_failed')
         package_root = package / 'tire_api'
-        values = _read_matching_tree(package_root, manifest, checkpoint=checkpoint)
+        if execution_files_list is None:
+            values = _read_matching_tree(package_root, manifest, checkpoint=checkpoint)
+        else:
+            values = _read_named_tree(package_root, manifest, execution_files_list, checkpoint=checkpoint)
         _checkpoint(checkpoint)
     except BundleError:
         raise
@@ -430,7 +661,8 @@ def verify_bundle(manifest, *, checkpoint=None, execution_copy_to=None):
         raise BundleError('parser_bundle_storage_unavailable') from None
     if execution_copy_to is not None:
         # Keep copy-stage I/O errors outside the archive verification mapping.
-        _write_verified_copy(package_root, manifest, execution_copy_to, values, checkpoint=checkpoint)
+        _write_verified_copy(package_root, manifest, execution_copy_to, values,
+                             names=execution_files_list, checkpoint=checkpoint)
     return {'bundle_id': manifest['bundle_id'], 'manifest': manifest, 'package_root': package_root}
 
 

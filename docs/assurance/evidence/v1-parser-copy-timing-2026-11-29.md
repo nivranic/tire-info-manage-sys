@@ -267,3 +267,28 @@ R29 的运行窗口 00:15–00:37 与我自己的 NSIS 打包尝试（第三次�
 硬链接方案的边界：子进程只读、不写包内文件；硬链接共享 inode，一旦有写入就会改到源文件，因此要保留只读属性检查；跨卷（副本目录与源码不在同一卷）时必须退回复制。这条需要用户批准后再动代码，本轮只做测量。
 
 顺带印证：Safety Gate 周报索引在 8.0 秒预算下实测 8,172–9,453 ms，而同一 393,312 B 索引的纯解析只有 113.4 ms——和这里的结论一致，慢的是准备阶段而不是解析。
+
+## 2026-12-03 执行副本按需裁剪（R32）
+
+R29／R30 两轮默认全量在解析段成片超时（19–25 项，全部经 `test_document_text.py:44` 的索引断言落到 503 `parser_timeout`），R31 把原因定位到每次解析都要复制并三遍校验 208 个文件。本轮按“只复制被引用的模块”实施（先前四选项评审中收益最大的一档），把执行副本从整棵树改为目标解析器的导入闭包。
+
+实现：
+
+- `parser_bundles.execution_files()` 从 `_specs()[source][2]` 的受审入口文件出发，按包内导入求闭包，逐个文件比对清单摘要后返回文件名与字节；同一批字节直接交给 `copy_verified(..., values=...)`，不再二次读取。
+- 导入扫描用行级正则而不是 `ast.walk`：后者 199 个文件要 3.3 秒（50 万节点），前者 0.6–1.1 秒；正则多收的候选仍会按清单核验，漏收会以子进程 `ImportError` 暴露。
+- 新增 `_check_membership()`：在启动前按目录列举核对“清单里没有的路径一律拒绝”，把“多放一个文件／`__pycache__`”的 fail-closed 保证保留在列举成本上，不再依赖整树读取。
+- 新增 `bundle_package_root()` 与 `verify_subset()`；`parser_runtime` 把闭包写入请求的 `execution_files` 字段（在 `input_hash` 之前算好，摘要不受影响），子进程在运行前后各核验同一子集。
+- 旧存档合法缺少后续新增能力模块时跳过该入口，不会因此拒绝整个包（`test_vehicle_pdf_runtime.py` 的 `mapping-absent` 用例）。
+
+实测（同机、E: 临时目录、空载）：
+
+| 来源 | 复制文件数 | 闭包耗时 | 解析 `elapsed_ms`（改前 → 改后） |
+| --- | ---: | ---: | --- |
+| `workspace-pdf-text`（PDF 正文索引） | 2 | 0.02 秒 | 8,281–9,468 → **719** |
+| 轮胎／车型／召回来源 | 199／208 | 0.6–1.1 秒 | 约 8.5 秒 → 约 3.5 秒 |
+
+轮胎类来源仍有 199 个文件，因为 `adapters/registry.py` 导入全部适配器；要进一步下降需要改注册表按来源惰性加载，属另一项变更，本轮不做。
+
+测试同步：`test_file_preparation_and_result_checks_stop_after_expired_io` 的阶段机改为挂 `execution_files`（`source_recheck` 阶段随之消失）；`test_process_concurrency_never_exceeds_two` 的取槽窗口与该用例既有的墙钟预算按同一倍数放宽；`REVIEWED` 摘要同步 `parser_child.py`、`parser_runtime.py` 与 `test_parser_runtime.py`。
+
+结果：解析相关 9 个模块 **261／261**（runner 退出码 0）。R32 默认全量（未传 `--targets`，槽 `.artifacts/v1-5ca93e/`，运行 156.9 分钟）终态 **6,072 通过／3 失败／61 跳过／0 未完成**，`result.json` 52,599 B、SHA-256 `06a7c71c…`，874 项受管输入首尾一致；R29／R30 的解析级联未复现。3 项失败都在 `test_vehicle_binary_reparse.py`（`IndexError` :283/:309、`AssertionError` :316），该模块单独以 pytest 与 runner 运行均 **21／21** 通过，属全量上下文下的状态／顺序敏感，根因未定位，如实保留。

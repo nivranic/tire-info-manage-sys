@@ -197,6 +197,13 @@ def _check_preparation_budget(cancelled, deadline):
         raise ParserRunError('parser_timeout')
 
 
+def _source_files(source_id):
+    try:
+        return [value for value in _specs()[source_id][2]]
+    except KeyError:
+        raise ParserRunError('parser_source_not_allowed') from None
+
+
 def _run_sync(request, descriptor, cancelled, execution):
     start = time.monotonic()
     receipt = {'run_id': request['run_id'], 'source_id': descriptor['source_id'], 'parser_version': descriptor['parser_version'],
@@ -225,6 +232,15 @@ def _run_sync(request, descriptor, cancelled, execution):
             acquired = _slots.acquire(timeout=0.02)
         # The execution budget starts now: queueing cannot spend it.
         deadline = time.monotonic() + TIMEOUT_SECONDS
+        entries = _source_files(descriptor['source_id'])
+        if execution['sealed']:
+            package_source = bundles.bundle_package_root(request['manifest'], checkpoint=check_budget)
+        else:
+            package_source = execution['source_root']
+        # Copy only the modules this parser reaches, not the whole package.
+        execution_files, execution_values = bundles.execution_files(package_source, request['manifest'], entries,
+                                                                    checkpoint=check_budget)
+        request['execution_files'] = execution_files
         encoded = json.dumps(request, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
         if len(encoded) > MAX_PROTOCOL_BYTES:
             raise ParserRunError('parser_input_too_large')
@@ -233,12 +249,13 @@ def _run_sync(request, descriptor, cancelled, execution):
             try:
                 package_root = Path(directory) / 'package' / 'tire_api'
                 if execution['sealed']:
-                    bundles.verify_bundle(request['manifest'], checkpoint=check_budget, execution_copy_to=package_root)
+                    bundles.verify_bundle(request['manifest'], checkpoint=check_budget, execution_copy_to=package_root,
+                                          execution_files_list=execution_files)
                 else:
                     source_root = execution['source_root']
                     _check_preparation_budget(cancelled, deadline)
-                    bundles.copy_verified(source_root, request['manifest'], package_root,
-                                          source=True, checkpoint=check_budget)
+                    bundles.copy_verified(source_root, request['manifest'], package_root, source=True,
+                                          names=execution_files, values=execution_values, checkpoint=check_budget)
                 _check_preparation_budget(cancelled, deadline)
                 command = [*_command(), '--execution-root', str(package_root.parent)]
                 environment = _environment(directory)
@@ -330,7 +347,7 @@ def _run_sync(request, descriptor, cancelled, execution):
                         or descriptor['target_kind'] == 'recall' and 'search' in request['query']) else list
                     if not isinstance(response['payload'], expected):
                         raise ValueError('invalid_payload_type')
-                    bundles.verify_tree(package_root, request['manifest'], checkpoint=check_budget)
+                    bundles.verify_subset(package_root, request['manifest'], request['execution_files'], checkpoint=check_budget)
                     if execution['sealed']:
                         bundles.verify_bundle(request['manifest'], checkpoint=check_budget)
                     elif bundles._metadata(bundles._tree(source_root, source=True, checkpoint=check_budget)) != request['manifest']['files']:

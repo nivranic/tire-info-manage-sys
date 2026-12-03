@@ -119,7 +119,8 @@ def main():
     try:
         request = host.strict_json(raw)
         expected_keys = {'protocol', 'run_id', 'source_id', 'parser_version', 'parser_digest', 'query', 'body_base64',
-                         'manifest', 'bundle_id', 'execution_digest', 'deployment_revision', 'input_hash'}
+                         'manifest', 'bundle_id', 'execution_digest', 'deployment_revision', 'input_hash',
+                         'execution_files'}
         if not isinstance(request, dict) or set(request) != expected_keys or request['protocol'] != host.PROTOCOL:
             return 78
         if not isinstance(request['run_id'], str) or len(request['run_id']) != 32 or any(char not in '0123456789abcdef' for char in request['run_id']):
@@ -127,7 +128,12 @@ def main():
         if request['deployment_revision'] is not None and (type(request['deployment_revision']) is not int or not 0 <= request['deployment_revision'] <= 2**53):
             return 78
         manifest = bundles.checked_manifest(request['manifest'], protocol=host.PROTOCOL, limits=host.limits())
-        bundles.verify_tree(package_root, manifest)
+        execution_files = request['execution_files']
+        if (not isinstance(execution_files, list) or not execution_files
+                or len(set(execution_files)) != len(execution_files)
+                or any(not isinstance(name, str) for name in execution_files)):
+            return 78
+        bundles.verify_subset(package_root, manifest, execution_files)
         descriptor = host.descriptor_for_manifest(manifest, request['source_id'])
         if any(request[name] != descriptor[name] for name in ('bundle_id', 'parser_version', 'parser_digest', 'execution_digest')):
             return 79
@@ -228,7 +234,7 @@ def main():
         else:
             return 78
         _check_imports(package_root)
-        bundles.verify_tree(package_root, manifest)
+        bundles.verify_subset(package_root, manifest, execution_files)
         if host.descriptor_for_manifest(manifest, source_id)['execution_digest'] != request['execution_digest']:
             return 79
         response = {'protocol': host.PROTOCOL, 'run_id': request['run_id'], 'ok': True, 'payload': payload,
