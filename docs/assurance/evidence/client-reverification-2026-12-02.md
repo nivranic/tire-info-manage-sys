@@ -122,3 +122,13 @@ WCAG 的 29 项覆盖 14 次 axe 扫描（标签 `wcag2a`／`wcag2aa`／`wcag22a
 两次 WCAG 都带 `--browser-zoom` 与 `--su7-fixture`（合成登录错误与按字节固定的小米 SU7 证据）。夹具在 `127.0.0.1:18976` 上提供 `fixture: v1-su7-candidate`，Web 起在 `18977`；跑完关闭浏览器、Next 与夹具，删除 `.next-wcag` 与三个输出槽。本轮没有复跑 Windows／Web 与 Android，12-03 的回执仍对应当前客户端代码。
 
 Windows／Web 与 Android 的回执见 [2026-12-03 段](#2026-12-03-全量复验当前-head含按需执行副本) 与 [Android 仪器记录](android-instrumentation-2026-11-15.md#2026-12-03-模拟器复验当前-head))。
+
+### 2026-12-04 Windows／Web 桌面 12／12
+
+Rust 工具链 `cargo 1.93.0`，`src-tauri/target` 从空目录重建 Tauri 0.1.0 debug 宿主（`TI_DESKTOP_API_PORT=18976`、`TI_DESKTOP_SESSION_NAMESPACE=qa1204`、`TI_DESKTOP_QA_HIDDEN=1`、WebView2 CDP 19920），前端 Vite 1420、生产 Next 18977、夹具 `scripts/native_cross_device_fixture.py` 18976、无头 Chrome `158.0.8127.89` CDP 19921（1440×1000）运行 `scripts/native_desktop_core_qa.mjs`：**12／12 通过**，`status=passed`，加密离线包 12,471 B，`result.json` 749 B、SHA-256 `c1bdaa08ce33fa5a4ce5e5f73644fbfad27843014c2f50d7969005930d3196b2`。
+
+十二项覆盖：宿主就绪与安全会话、首个原生账户为管理员、原生界面创建车辆、离线计划含一条车库上下文、离线包写入本机、会话重置回匿名、第二账户为研究员、旧所有者槽位锁定与解锁标记、同账户 Web 登录、Web 车库读回原生车辆与字段。
+
+踩到的点：第一次用 `Start-Process` 起无头 Chrome 时进程立即退出、19921 无人监听；补 `--no-sandbox`、`--disable-gpu` 并把 stderr 落盘后才看到 `DevTools listening`。另确认 `native_desktop_core_qa.mjs` 只要求两个 CDP 端点里各有匹配 URL 的页面——Chrome 侧有 6 个页面时仍能通过。
+
+收尾：target（5.89 GB）、`.next-wcag`、夹具槽、输出槽、Chrome 配置目录与日志全部删除，`next-env.d.ts` 已还原。
