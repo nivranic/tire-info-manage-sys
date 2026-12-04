@@ -1353,3 +1353,20 @@ R29／R30 的解析级联没有复现：文档正文、向量与 AI 正文模块
 槽 12.27 GB／213,641 个文件已清理；冻结原件与 `AGENTS.md` 私有清单复核一致。
 
 复现尝试（2026-12-03 16:20–16:40）：把 `test_vehicle_binary_knowledge.py`、`test_vehicle_binary_migration.py`、`test_vehicle_binary_reparse.py` 按文件顺序放进同一个 pytest 进程，**162 项全过**（1,293 秒），三例失败未复现。因此触发条件不在相邻这三个模块之内，仍归为全量上下文下的状态／顺序或资源敏感；下一步要么用 `-p no:randomly` 保持顺序重跑全量并保留失败现场，要么给这三个用例加上采集上下文的状态断言。本轮未改产品代码。
+
+## 2026-12-04 R34 零失败默认全量
+
+08:54 启动的默认全量（未传 `--targets`，`HEAD` `dba53ba`，槽 `.artifacts/v1-c0960e/`），运行 188.4 分钟，12:02 结束。终态 **6,075 通过／0 失败／61 条件跳过／0 未完成**，runner／pytest 退出码 0／0，分类 `raw_verdict_preserved`。收集 6,136 项、214 个模块，子测试 369 项全过。
+
+| 项 | 值 |
+| --- | --- |
+| `result.json` | 52,598 B，SHA-256 `d6cc66f42496c775b7ae019e9dd714a36d2c459c89cee30c0eb648d2dfdf236f` |
+| `progress.jsonl` | 4,305,384 B，SHA-256 `8560c95f2af87a19fa3499811d1f9f998c7d0c57bd2f7cdbf32779b8139e4533` |
+| 受管源码 | 874 项首尾一致 `sources_stable=true`；只读备份 `unchanged=true` |
+| 资源关闭 | `resources_closed=true`，活动监听 0、保留的已关闭端点 0 |
+| 守卫 | 运行阶段之外的真实拒绝 0、已知阻塞 IPv6 探针 0、其他意外拒绝 0；未启动常规数据库，真实 Provider／接收端调用 0 |
+| 跳过来源 | `test_professional_golden_review` 24、`test_professional_golden_checks` 20、`test_professional_golden_bindings` 10、`test_professional_tire_identity` 5、`test_brand_adapters` 1、`test_identity_migration` 1（真人 Golden 与私有材料条件跳过，与既有口径一致） |
+
+这次是 R28（`adc1ff0`）之后第一轮零失败默认全量，也把 R32 那 3 项 `test_vehicle_binary_reparse.py` 失败复核为负载／上下文相关：同一提交族、同一机器，这次空载（启动时负载 14–19%）跑到 `test_vehicle_binary_reparse.py` 全过。R33 中途那次 `test_original_text_retrieval.py:58` 失败同样未复现，单独运行通过（97 秒）。
+
+槽 12.27 GB／213,641 个文件已清理；冻结原件与 `pirelli/research/` 未动。

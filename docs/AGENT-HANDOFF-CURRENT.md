@@ -2,7 +2,7 @@
 
 ## 当前状态（2026-12-04）
 
-- 交付提交 `fdd5cde`（`main` ＝ `origin/main`，工作区干净）。默认全量 R32 为 **6,072／3／61／0**（156.9 分钟，`result.json` 52,599 B `06a7c71c…`，874 项受管输入首尾一致）；3 项失败都在 `test_vehicle_binary_reparse.py`，相邻三模块同进程复跑 162／162 未复现，根因未定位。2026-12-04 补测 `test_original_text_retrieval.py` 的 `:58` 用例单独运行通过（97 秒），R33 那次失败未复现。此前 R23（`efb0512`）、R27（`b18e2b0`）、R28（`adc1ff0`）均为 6,077／0／61／0。
+- 交付提交 `dba53ba`（`main` ＝ `origin/main`，工作区干净）。默认全量 R34（2026-12-04，`dba53ba`）为 **6,075／0／61／0**，188.4 分钟，`result.json` 52,598 B `d6cc66f4…`，874 项受管输入首尾一致、资源关闭、守卫意外拒绝 0，是 R28 之后第一轮零失败全量。R32 的 3 项 `test_vehicle_binary_reparse.py` 失败在空载下全过，确认为负载／上下文相关；R33 中断那次的 `test_original_text_retrieval.py:58` 单独运行亦通过。此前 R23（`efb0512`）、R27（`b18e2b0`）、R28（`adc1ff0`）均为 6,077／0／61／0。
 - 客户端：`apps/web`、`apps/desktop`、`apps/mobile`、`packages` 自 `a9f411c` 起 **0 行改动**。2026-12-03 在 `bc18456` 的当前构建上复验 WCAG 双浏览器各 **29／29**（Chrome `158.0.8127.89`、Edge `158.0.4370.45`，均带 `--browser-zoom --su7-fixture`）、SU7 核心 **9／9**、Windows／Web 桌面核心 **12／12**（离线包 12,471 B）；Safety Gate 周报自动化停在 `index_consent_required`（实时来源需人工同意，未绕过），Android 侧本轮新建 AVD `ti-qa-36` 复跑 instrumentation **177／177**（JUnit 142.228 s）与 Android／Web 双向车库 **9／9**，物理设备未操作。工作区类型检查 4/4 通过，JS 单元测试 **123／123**（web 69、desktop 22、mobile 24、pwa 8）。
 - 已知边界：两个轮胎 SKU 的证据包为 82,445 B，超过 44,000 B 上限；单 SKU 42,385 B（96.3%），其中字段分辨材料占 80.5%。界面只发单个轮胎引用；`report_acceptance.py` 与 `knowledge_acceptance.py` 已改为单变体成包并显式断言两变体 422。
 - 分发封存：新封存解析包经 `verify_bundle` 接受（18 个解析器、`limits` 10 s／2 并发），改动限额的旧式清单被拒（`parser_bundle_integrity_failed`）；[回执](assurance/evidence/parser-bundle-reseal-2026-12-01.md)。正式安装包布局与签名仍需部署验收。
