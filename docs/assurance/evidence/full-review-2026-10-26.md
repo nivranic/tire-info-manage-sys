@@ -4,7 +4,7 @@
 
 ## 1. 范围与方法
 
-- 锚定文件：[原需求规格](../requirements/2026-09-26-tire-intelligence-original.md)（12 模块、10 发布 Gate、13 SLO、15 决策）、[AGENT-HANDOFF-2026-10-26](../AGENT-HANDOFF-2026-10-26.md)、[R136 正式报告](round-136-source-material-stop-adoption.md)、[提交前检查](publish-2026-10-26.md)。
+- 锚定文件：[原需求规格](../../requirements/2026-09-26-tire-intelligence-original.md)（12 模块、10 发布 Gate、13 SLO、15 决策）、[AGENT-HANDOFF-2026-10-26](../../AGENT-HANDOFF-2026-10-26.md)、[R136 正式报告](round-136-source-material-stop-adoption.md)、[提交前检查](publish-2026-10-26.md)。
 - 方法：证据驱动复核——先核对仓库/远端/字节钉，再重放可重放的验证（静态四项、受管 runner 两批），最后对 12 模块与 10 Gate 逐项对账；不可复验项如实列为未复验。
 - 边界：全程未打开正常/保留 SQLite，未启动默认 API，未登录任何来源，未调用任何 Provider；封存 KIT C2 UUID 未触碰。
 
