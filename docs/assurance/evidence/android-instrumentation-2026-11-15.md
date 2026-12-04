@@ -167,3 +167,26 @@ gradlew.bat app:connectedAndroidTest -PtireTestBuildType=offlineQa `
 | `app-offlineQa-androidTest.apk` | 1,016,643 | `54a644e436e809b00474a317769985444801879298d364f7aafb3990c41584c3` |
 
 本轮 AVD 是本机新建的：接手时 `emulator -list-avds` 为空，只有物理设备连接。系统镜像用 SDK 里既有的 `system-images;android-36;google_apis;x86_64`，没有下载新镜像。
+
+## 2026-12-04 模拟器复验（当前 HEAD）
+
+11:33–12:03 香港时间，用 `cap sync` 后的移动前端与 OpenJDK 21.0.2、Gradle 8.14.3 重新构建，在本机重新创建的 AVD `ti-qa-36`（Android 16／API 36，google_apis x86_64，Pixel 6 模板，`-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -port 5556`）上执行：
+
+```powershell
+gradlew.bat app:connectedAndroidTest -PtireTestBuildType=offlineQa `
+  -PtireApiPort=8000 -PtireSessionNamespace=qa1204 --no-daemon
+```
+
+**177 通过、0 失败、0 错误、0 跳过**，`BUILD SUCCESSFUL in 3m 11s`，JUnit 套件时间 126.473 s。物理设备 `10AG9K2P9S002J1` 全程未操作（`ANDROID_SERIAL=emulator-5556`）。
+
+| 回执 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `TEST-ti-qa-36(AVD) - 16-_app-.xml` | 29,344 | `92785a47d49800a2fac7bd3714ca1ea565cafdc2a05b42e1145e73e37c542393` |
+| `app-offlineQa.apk` | 11,614,767 | `0592fbc580cf50abeccfaa63f80ec5403e3c464c7315efbda9f138463ea2a945` |
+| `app-offlineQa-androidTest.apk` | 1,016,639 | `41966e323d7990f8b87637cb72136fdf893661760a8b7721fe7c141c37aa0fff` |
+
+APK 摘要与 12-03 那轮不同：这轮换了会话命名空间（`qa1204`）并从空的构建目录重建，产物字节因此不等，源码未变。
+
+同一台模拟器与同一份生产 Web 构建（`http://127.0.0.1:18977`，夹具 `native_cross_device_fixture.py` 18976）再跑 `scripts/native_android_web_core_qa.mjs`：**9／9 通过**，`result.json` 822 B、SHA-256 `136526e1a3cf1edc393d8282d135ed7a7542e00a8b45f495766cdd9c304c1762`。lease 用 `android-web-qa-emulator@1` 结构（`serial`、`avd_name`、`launcher_pid`、`exclusive_run_owned`），独立 ADB 服务端口 15037，脚本自建 `adb reverse`。
+
+收尾：模拟器关闭、ADB 15037 销毁、AVD（3.76 GB）与 Gradle／Capacitor 构建目录（约 0.1 GB）删除，`next-env.d.ts` 还原。
