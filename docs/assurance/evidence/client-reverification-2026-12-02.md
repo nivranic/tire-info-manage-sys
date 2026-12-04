@@ -108,3 +108,17 @@ WCAG 的 29 项覆盖 14 次 axe 扫描（标签 `wcag2a`／`wcag2aa`／`wcag22a
 ### 清理
 
 本轮自产浏览器配置、夹具槽、Next 隔离构建与 Rust `src-tauri/target` 共 6.27 GB（其中 target 5.89 GB）已清理；冻结原件与 `pirelli/research/` 未动。
+
+## 2026-12-04 在 R34 全量之后复跑
+
+产品代码仍是 `bc18456` 的客户端，本机 26% 负载下用当日生产构建（`TI_NEXT_DIST_DIR=.next-wcag`、`TI_API_BASE_URL=http://127.0.0.1:18976`）复跑同一套工装：
+
+| 项 | 结果 | 回执 |
+| --- | --- | --- |
+| WCAG 核心流程，Chrome `158.0.8127.89` | **29／29** | 7,495 B，SHA-256 `cd1ffb9feb2806fd08c9cd907c92ffdd7eb935110bb8176c2240224d5d811b42` |
+| WCAG 核心流程，Edge `158.0.4370.45` | **29／29** | 7,492 B，SHA-256 `3629598b8917a50cd4e172dddf01a0b36a780309e5c8051e27da85601af1dd91` |
+| SU7 核心链路 | **9／9** | 3,176 B，SHA-256 `ccf727066fc19d8158b88bc849947db495558deb65b4851779a7133cb02a97a3` |
+
+两次 WCAG 都带 `--browser-zoom` 与 `--su7-fixture`（合成登录错误与按字节固定的小米 SU7 证据）。夹具在 `127.0.0.1:18976` 上提供 `fixture: v1-su7-candidate`，Web 起在 `18977`；跑完关闭浏览器、Next 与夹具，删除 `.next-wcag` 与三个输出槽。本轮没有复跑 Windows／Web 与 Android，12-03 的回执仍对应当前客户端代码。
+
+Windows／Web 与 Android 的回执见 [2026-12-03 段](#2026-12-03-全量复验当前-head含按需执行副本) 与 [Android 仪器记录](android-instrumentation-2026-11-15.md#2026-12-03-模拟器复验当前-head))。
